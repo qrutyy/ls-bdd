@@ -196,7 +196,7 @@ static s64 lsv_lmap_linear_next_pba_get(struct lsv_lmap *lmap)
 	return lfbm_find_and_set_bit(&lmap->pba_bitmap);
 }
 
-static s64 lsv_lmap_segmented_next_pba_get(struct lsv_lmap *lmap)
+static s64 __maybe_unused lsv_lmap_segmented_next_pba_get(struct lsv_lmap *lmap)
 {
 	/* TODO(maksim): add segment model pba allocation */
 	return -EOPNOTSUPP;
