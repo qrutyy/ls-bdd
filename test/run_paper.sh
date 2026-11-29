@@ -19,7 +19,8 @@
 # with the last command of this script.
 #
 # Environment: OUT (results/paper), FIG (figures), KO_DIR (build), KDIR (the kernel
-# build tree), PYTHON (python3), ROUNDS (20, the repeats of the experiments), FROM (1).
+# build tree), PYTHON (python3), ROUNDS (20, the repeats of the experiments), FROM (1),
+# EXP_DIR (experiments, where paper_*.toml are).
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -34,6 +35,7 @@ KDIR=${KDIR:-/lib/modules/$(uname -r)/build}
 PY=${PYTHON:-python3}
 ROUNDS=${ROUNDS:-20}
 FROM=${FROM:-1}
+EXP_DIR=${EXP_DIR:-experiments}
 SRC=$(cd ../src && pwd)
 
 build() { # build name, make arguments
@@ -47,7 +49,7 @@ build() { # build name, make arguments
 run() { # build name, experiment, lsvtest arguments
 	local name=$1 exp=$2
 	shift 2
-	$PY -m lsvtest run "experiments/$exp.toml" --ko "$KO_DIR/lsbdd-$name.ko" \
+	$PY -m lsvtest run "$EXP_DIR/$exp.toml" --ko "$KO_DIR/lsbdd-$name.ko" \
 		--out "$OUT/$name/$exp" --repeats 1 $DRY "$@"
 }
 
