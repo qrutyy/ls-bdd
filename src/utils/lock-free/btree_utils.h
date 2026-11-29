@@ -53,23 +53,4 @@ sector_t btree_last_no_rep(struct btree_head *head, struct btree_geo *geo, unsig
  */
 void *btree_get_next(struct btree_head *head, struct btree_geo *geo, unsigned long *key);
 
-/**
- * Finds the key-value pair immediately preceding the given key in the B-tree.
- *
- * If a predecessor is found, its key is stored in the location pointed to by 'prev_key',
- * and a pointer to its value is returned.
- *
- * @param head - Pointer to the B-tree head structure.
- * @param geo - Pointer to the B-tree geometry structure.
- * @param key - Input: Pointer to the key from which to find the previous element.
- * @param prev_key - Output: If a predecessor is found, its key is stored here.
- *                   The caller should ensure this points to valid memory.
- *                   If no predecessor is found, its content is unreliable.
- *
- * @return Pointer to the value associated with the predecessor key, or NULL if
- * no predecessor is found (e.g., input key is the smallest, tree is empty,
- * key is zero, or an internal search miss occurs).
- */
-void *btree_get_prev_no_rep(struct btree_head *head, struct btree_geo *geo, unsigned long *key, unsigned long *prev_key);
-
 #endif

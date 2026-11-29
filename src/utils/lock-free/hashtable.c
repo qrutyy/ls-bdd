@@ -132,34 +132,6 @@ struct lf_list_node *hashtable_find_node(struct hashtable *ht, sector_t key)
 	}
 }
 
-struct lf_list_node *hashtable_prev(struct hashtable *ht, sector_t key, sector_t *prev_key)
-{
-	BUG_ON(!ht);
-	struct lf_list_node *node = NULL, *left_node = NULL;
-	struct lf_list *list = NULL;
-	uint32_t bucket_num = hash_min(key, HT_MAP_BITS);
-
-	list = ht->head[bucket_num];
-
-	node = lf_list_lookup(list, key, &left_node);
-	if (!node || !left_node || !left_node->key) {
-		if (bucket_num > 0) {
-			list = ht->head[bucket_num - 1];
-			node = lf_list_lookup(list, key, &left_node);
-			pr_info("Found node in prev bucket: %p, key = %llu\n", node, node ? node->key : 0);
-		}
-		if (!left_node || !left_node->key)
-			return NULL;
-		}
-
-
-	pr_debug("Hashtable: Element (%p) with prev key - el key=%llu (%llu), val=%p\n", left_node, left_node->key, key, left_node->value);
-
-	*prev_key = left_node->key;
-
-	return left_node;
-}
-
 void hashtable_remove(struct hashtable *ht, sector_t key, struct kmem_cache *lsbdd_value_cache)
 {
 	BUG_ON(!ht);

@@ -129,24 +129,6 @@ static s32 find(struct skiplist *sl, sector_t key, struct skiplist_node **preds,
 	return found;
 }
 
-/* The node with the greatest key smaller than |key|, the head if there is none. */
-static struct skiplist_node *find_smaller(struct skiplist *sl, sector_t key)
-{
-	struct skiplist_node *pred = sl->head;
-	struct skiplist_node *curr = NULL;
-	s32 lvl;
-
-	for (lvl = atomic_read(&sl->max_lvl) - 1; lvl >= 0; --lvl) {
-		curr = READ_ONCE(pred->next[lvl]);
-		while (curr != sl->tail && curr->key < key) {
-			pred = curr;
-			curr = READ_ONCE(pred->next[lvl]);
-		}
-	}
-
-	return pred;
-}
-
 /* Unlocks the distinct predecessors of levels 0..|highest|. */
 static void unlock_preds(struct skiplist_node **preds, s32 highest)
 {
@@ -390,27 +372,6 @@ void skiplist_remove(struct skiplist *sl, sector_t key, struct kmem_cache *lsbdd
 
 		push_removed(sl, victim);
 		return;
-	}
-}
-
-struct skiplist_node *skiplist_prev(struct skiplist *sl, sector_t key, sector_t *prev_key)
-{
-	struct skiplist_node *pred = NULL;
-
-	BUG_ON(!sl);
-
-	for (;;) {
-		pred = find_smaller(sl, key);
-		if (pred == sl->head)
-			return NULL;
-
-		/* A node being inserted or removed is not in the set, go below it. */
-		if (smp_load_acquire(&pred->fully_linked) && !READ_ONCE(pred->marked)) {
-			if (prev_key)
-				*prev_key = pred->key;
-			return pred;
-		}
-		key = pred->key;
 	}
 }
 

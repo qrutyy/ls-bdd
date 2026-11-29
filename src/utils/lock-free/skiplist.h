@@ -91,18 +91,6 @@ struct skiplist_node *skiplist_insert(struct skiplist *sl, sector_t key, void *v
 void skiplist_remove(struct skiplist *sl, sector_t key, struct kmem_cache *lsbdd_value_cache);
 
 /**
- * Searches for node with maximum key being smaller than provided one.
- *
- * @param sl - skiplist
- * @param key - LBA sector
- * @param prev_key - pointer to prev_key
- *
- * @return node on success (with provided key), NULL on fail
- * !Note: also writes in prev_key the found node's key
- */
-struct skiplist_node *skiplist_prev(struct skiplist *sl, sector_t key, sector_t *prev_key);
-
-/**
  * Simply returns the last_key from skiplist.
  * It is stored in the general structure.
  */

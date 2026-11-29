@@ -552,28 +552,3 @@ void skiplist_remove(struct skiplist *sl, sector_t key, struct kmem_cache *lsbdd
 
 	return;
 }
-struct skiplist_node *skiplist_prev(struct skiplist *sl, sector_t key, sector_t *prev_key)
-{
-	struct skiplist_node *pred = sl->head;
-	struct skiplist_node *node = NULL;
-	size_t next;
-
-	for (ssize_t level = ATOMIC_LREAD(&sl->max_lvl) - 1; level >= 0; --level) {
-		while (1) {
-			next = pred->next[level];
-			node = GET_NODE(next);
-
-			if (!node || node->key >= key)
-				break;
-
-			pred = node;
-		}
-	}
-
-	if (pred == sl->head)
-		return NULL;
-
-	if (prev_key)
-		*prev_key = pred->key;
-	return pred;
-}

@@ -45,7 +45,6 @@ struct lsbdd_value_redir {
 | `struct ds_node_type *id_lookup(struct ds_type *ds, sector_t key)`                                                                  | Looks up a node by key.                                                                                     |
 | `void id_remove(struct ds_type *ds, sector_t key, struct kmem_cache *lsbdd_value_cache)`                                            | Removes the node with the specified key and frees its value.                                                |
 | `s32 id_insert(struct ds_type *ds, sector_t key, void *value, struct kmem_cache *node_cache, struct kmem_cache *lsbdd_value_cache)` | Inserts a new key–value pair. Returns 0 on success or an error code otherwise.                              |
-| `void *id_prev(struct ds_type *ds, sector_t key, sector_t *prev_key)`                                                               | Retrieves the node preceding the given key and stores its key in `prev_key`. Returns a pointer to the node. |
 | `struct ds_node_type *id_last(struct ds_type *ds)`                                                                                  | Returns the last node in the data structure.                                                                |
 | `bool id_empty_check(struct ds_type *ds)`                                                                                            | Returns true if the data structure is empty, otherwise false.                                                      |
 

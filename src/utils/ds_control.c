@@ -240,45 +240,6 @@ sector_t ds_last(struct lsbdd_ds *ds, sector_t key)
 	BUG();
 }
 
-void *ds_prev(struct lsbdd_ds *ds, sector_t key, sector_t *prev_key)
-{
-	BUG_ON(!ds);
-
-	struct skiplist_node *sl_node = NULL;
-#ifdef LF_MODE
-	struct lf_list_node *hm_node = NULL;
-#endif
-	#ifdef SY_MODE
-	struct hash_el *hm_node = NULL;
-	#endif
-	struct rbtree_node *rb_node = NULL;
-	u64 *kp = NULL;
-
-	kp = &key;
-	switch (ds->type) {
-	case BTREE_TYPE:
-		return btree_get_prev_no_rep(ds->structure.map_btree->head, &btree_geo64, (unsigned long *)kp, (unsigned long *)prev_key);
-		break;
-	case SKIPLIST_TYPE:
-		sl_node = skiplist_prev(ds->structure.map_list, key, prev_key);
-		CHECK_FOR_NULL(sl_node);
-		CHECK_VALUE_AND_RETURN(sl_node);
-		break;
-	case HASHTABLE_TYPE:
-		hm_node = hashtable_prev(ds->structure.map_hash, key, prev_key);
-		CHECK_FOR_NULL(hm_node);
-		CHECK_VALUE_AND_RETURN(hm_node);
-		break;
-	case RBTREE_TYPE:
-		rb_node = rbtree_prev(ds->structure.map_rbtree, key, prev_key);
-		CHECK_FOR_NULL(rb_node);
-		CHECK_VALUE_AND_RETURN(rb_node);
-		break;
-	}
-	pr_err("Failed to get rs_info from get_prev()\n");
-	BUG();
-}
-
 bool ds_empty_check(struct lsbdd_ds *ds)
 {
 	BUG_ON(!ds);

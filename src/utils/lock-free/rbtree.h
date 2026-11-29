@@ -73,17 +73,6 @@ void rbtree_remove(struct rbtree *rbt, sector_t key);
 struct rbtree_node *rbtree_find_node(struct rbtree *rbt, sector_t key);
 
 /**
- * Searches for node with greatest key smaller then provided one.
- *
- * @param rbt - rb tree structure
- * @param key - LBA sector
- * @param prev_key - pointer to prev_key mem
- *
- * @return NULL on fail, node on success
- */
-struct rbtree_node *rbtree_prev(struct rbtree *rbt, sector_t key, sector_t *prev_key);
-
-/**
  * Simply gets the last node by iterating the right side of the tree.
  * !Note: in case it overloads the general performance
  * - it can be optimised by adding pointer to last el into the rbtree structure.

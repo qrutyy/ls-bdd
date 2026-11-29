@@ -127,36 +127,6 @@ struct hash_el *hashtable_find_node(struct hashtable *ht, sector_t key)
 	return (el && el->key == key) ? el : NULL;
 }
 
-/* The node with the greatest key smaller than |key| in the bucket, NULL if none. */
-static struct hash_el *smaller_in_bucket(struct ht_bucket *bucket, sector_t key)
-{
-	struct hash_el *pred = NULL;
-	struct hash_el *el = NULL;
-
-	for (el = READ_ONCE(bucket->first); el && el->key < key; el = READ_ONCE(el->next))
-		pred = el;
-
-	return pred;
-}
-
-struct hash_el *hashtable_prev(struct hashtable *ht, sector_t key, sector_t *prev_key)
-{
-	u32 bucket_num = hash_min(key, HT_MAP_BITS);
-	struct hash_el *el = NULL;
-
-	BUG_ON(!ht);
-
-	el = smaller_in_bucket(&ht->buckets[bucket_num], key);
-	if (!el && bucket_num > 0)
-		el = smaller_in_bucket(&ht->buckets[bucket_num - 1], key);
-	if (!el)
-		return NULL;
-
-	if (prev_key)
-		*prev_key = el->key;
-	return el;
-}
-
 void hashtable_remove(struct hashtable *ht, sector_t key, struct kmem_cache *lsbdd_value_cache)
 {
 	struct ht_bucket *bucket = NULL;

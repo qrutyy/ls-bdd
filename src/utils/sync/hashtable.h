@@ -80,19 +80,6 @@ void hashtable_free(struct hashtable *ht, struct kmem_cache *lsbdd_node_cache, s
 struct hash_el *hashtable_find_node(struct hashtable *ht, sector_t key);
 
 /**
- * Looks for the node with the greatest key smaller than |key|, like the
- * lock-free table does: only in the bucket of |key| and in the one before it.
- * The buckets are not ordered by key, so this is not an exact predecessor
- * query: it can miss the predecessor, and it can find a node of the bucket
- * before that is not the greatest smaller key.
- *
- * @param prev_key - receives the key of the node found
- *
- * @return the node, NULL if none was found
- */
-struct hash_el *hashtable_prev(struct hashtable *ht, sector_t key, sector_t *prev_key);
-
-/**
  * Removes the node with the given key, if any. Neither the node nor its value
  * is freed here (see the top of this file).
  */

@@ -92,15 +92,6 @@ struct skiplist_node *skiplist_insert(struct skiplist *sl, sector_t key, void *v
  */
 void skiplist_remove(struct skiplist *sl, sector_t key, struct kmem_cache *lsbdd_value_cache);
 
-/**
- * Finds the node with the greatest key strictly smaller than |key|.
- *
- * @param prev_key - receives the key of the node found
- *
- * @return the node, NULL if every key is >= |key|
- */
-struct skiplist_node *skiplist_prev(struct skiplist *sl, sector_t key, sector_t *prev_key);
-
 /* The greatest key ever inserted, 0 if there was none. Never decreases. */
 sector_t skiplist_last(struct skiplist *sl);
 

@@ -91,18 +91,6 @@ void hashtable_free(struct hashtable *ht, struct kmem_cache *lsbdd_node_cache, s
 struct lf_list_node *hashtable_find_node(struct hashtable *ht, sector_t key);
 
 /**
- * Searches for node with max key smaller than provided one.
- *
- * @param ht - hastable structure
- * @param key - LBA sector
- * @param prev_key - pointer to prev_key memory that will be changed
- *
- * @return prev_node on success, NULL if:
- *  - lf_list_lookup returned NULL
- */
-struct lf_list_node *hashtable_prev(struct hashtable *ht, sector_t key, sector_t *prev_key);
-
-/**
  * Logically removes the node from the hashtable.
  * !Note: Physical deletion (memory free) is handled at the end of driver's work - at the hashtable_free.
  *

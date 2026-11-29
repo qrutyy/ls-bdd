@@ -226,12 +226,7 @@ static s32 setup_read_from_clone_segments(struct bio *main_bio, struct bio *clon
 {
 	struct lsbdd_value_redir *curr_value = NULL;
 	struct lsbdd_value_redir *next_value = NULL;
-	struct lsbdd_value_redir *prev_value = NULL;
 	sector_t orig_sector = 0;
-	sector_t redirect_sector = 0;
-	sector_t prev_sector_val = 0;
-	sector_t *prev_sector = &prev_sector_val;
-	s32 to_end_of_block = 0;
 	s32 to_read_in_clone = 0;
 	s16 status = 0;
 
@@ -245,37 +240,13 @@ static s32 setup_read_from_clone_segments(struct bio *main_bio, struct bio *clon
 		if (status)
 			return 0;
 
-		pr_debug("READ: Sector: %llu isnt mapped\n", orig_sector);
-
-		prev_value = ds_prev(redir_mng->sel_ds, orig_sector, prev_sector);
-		IF_NULL_RETURN(prev_value, 0);
-
-		redirect_sector = prev_value->redirected_sector * SECTOR_SIZE + (orig_sector - *prev_sector) * SECTOR_SIZE;
-		to_end_of_block = (prev_value->redirected_sector * SECTOR_SIZE + prev_value->block_size) - redirect_sector;
-		to_read_in_clone = main_bio->bi_iter.bi_size - to_end_of_block;
-		/* Address of main block end (reading from operation pba + bi_size) - End of previous block */
-
-		clone_bio->bi_iter.bi_sector = prev_value->redirected_sector + (prev_value->block_size - to_end_of_block) / SECTOR_SIZE;
-
-		pr_debug("To read = %d, to end = %d, main size = %u, prev_rs bs = %u, prev_rs sector = %llu\n", to_read_in_clone,
-			 to_end_of_block, main_bio->bi_iter.bi_size, prev_value->block_size, prev_value->redirected_sector);
-		pr_debug("Clone bio: sector = %llu, size = %u\n", clone_bio->bi_iter.bi_sector, clone_bio->bi_iter.bi_size);
-
-		if (to_read_in_clone < main_bio->bi_iter.bi_size && to_read_in_clone != 0) {
-			while (to_end_of_block > 0) {
-				status = setup_bio_split(clone_bio, main_bio, to_end_of_block);
-				if (unlikely(status < 0))
-					goto split_err;
-
-				if (to_read_in_clone > prev_value->block_size) {
-					to_read_in_clone -= prev_value->block_size;
-					to_end_of_block = prev_value->block_size;
-				} else {
-					break;
-				}
-			}
-		}
-		clone_bio->bi_iter.bi_size = (to_read_in_clone <= 0) ? to_end_of_block : to_read_in_clone;
+		/*
+		 * A read starts where a write started: blocks of one size, written and read
+		 * from the same offset. A read inside a larger written block would need the
+		 * predecessor of the key, which the indexes do not provide.
+		 */
+		pr_err_ratelimited("READ: sector %llu is not the start of a write, such reads are not supported\n", orig_sector);
+		return -EIO;
 	} else if (curr_value->redirected_sector) { // Read & Write start sectors are equal.
 		pr_debug("Found redirected sector: %llu, rs_bs = %u, main_bs = %u\n", (curr_value->redirected_sector),
 			 curr_value->block_size, main_bio->bi_iter.bi_size);
