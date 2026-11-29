@@ -41,7 +41,7 @@ SRC=$(cd ../src && pwd)
 build() { # build name, make arguments
 	local name=$1
 	shift
-	make -C "$KDIR" M="$SRC" clean >/dev/null
+	make -C "$KDIR" M="$SRC" "$@" clean >/dev/null
 	make -C "$SRC" "$@" modules
 	cp "$SRC/lsbdd.ko" "$KO_DIR/lsbdd-$name.ko"
 }
