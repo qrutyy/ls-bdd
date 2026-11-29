@@ -96,8 +96,12 @@ coefficient of variation of IOPS.
 gnuplot scripts and EPS files:
 
 ```bash
-sudo ./run_paper.sh              # builds lf / bl, measures, plots
+sudo ./run_paper.sh              # builds lf / bl, measures in ROUNDS=20 rounds, plots
 sudo ./run_paper.sh --dry-run    # what it would do
+
+# before it, the pilot: are 60 s runs as good as 120 s ones, and how long is a preconditioning
+python3 -m lsvtest run experiments/pilot.toml      --ko build/lsbdd-lf.ko --tag mode=lf
+python3 -m lsvtest run experiments/pilot_long.toml --ko build/lsbdd-lf.ko --tag mode=lf
 
 # or by hand, one build:
 sudo python3 -m lsvtest run experiments/paper_scaling.toml --ko build/lsbdd-bl.ko \
@@ -107,7 +111,10 @@ python3 -m lsvtest figures results/paper/*/* --out figures   # [--mono] [--style
 
 The builds are told apart by the tag `mode` (`lf`, `sy`). The series are named
 index and build: `ht-lf`, `ht-bl`, `sl-lf`, `sl-bl`, and `nvme` for a baseline.
-`--tag` and `--ds` are kept in `overrides.json` of the result directory, so `--resume` keeps them.
+A round of `run_paper.sh` is one repeat (`--repeats 1`) of every point of the three experiments,
+the builds taking turns, so a drift of the drive is shared by both; the result directories are
+`results/paper/<build>/<experiment>/<experiment>-<time>/`, one per round. `--tag`, `--ds` and
+`--repeats` are kept in `overrides.json` of the result directory, so `--resume` keeps them.
 
 | Figure | Experiment | What |
 | ------ | ---------- | ---- |

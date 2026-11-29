@@ -173,4 +173,8 @@ def test_tag_overrides_reach_the_rows_and_survive_a_resume(tmp_path):
     runner.Runner(exp, tmp_path, FakeSystem(), tmp_path).run()
     assert {(r["mode"], r["batch"]) for r in rows(tmp_path)} == {("sy", "second")}
     saved = json.loads((tmp_path / "overrides.json").read_text())
-    assert saved == {"tags": {"mode": "sy", "batch": "second"}, "ds": []}
+    assert saved == {
+        "tags": {"mode": "sy", "batch": "second"},
+        "ds": [],
+        "repeats": None,
+    }

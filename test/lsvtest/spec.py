@@ -148,6 +148,8 @@ class Experiment:
     tag_overrides: dict = field(default_factory=dict)
     # the indexes of [matrix] to run, from the command line; kept apart for the same reason
     ds_override: list = field(default_factory=list)
+    # the number of repeats from the command line (one repeat per run of a script that alternates builds)
+    repeats_override: Optional[int] = None
 
     @property
     def repeats(self) -> int:
@@ -274,11 +276,15 @@ class Experiment:
 
 
 def load(
-    path: Path, tags: Optional[dict] = None, ds: Optional[list] = None
+    path: Path,
+    tags: Optional[dict] = None,
+    ds: Optional[list] = None,
+    repeats: Optional[int] = None,
 ) -> Experiment:
     """
     |tags| replace the [tags] of the file: the same experiment, run per build.
     |ds| keeps only these indexes of [matrix], e.g. the hash table alone.
+    |repeats| replaces run.repeats.
     """
     path = Path(path)
     source = path.read_text()
@@ -286,7 +292,9 @@ def load(
         doc = tomllib.loads(source)
     except tomllib.TOMLDecodeError as e:
         raise SpecError(f"{path}: {e}") from e
-    return from_dict(doc, default_name=path.stem, source=source, tags=tags, ds=ds)
+    return from_dict(
+        doc, default_name=path.stem, source=source, tags=tags, ds=ds, repeats=repeats
+    )
 
 
 def parse_tag_args(items: list[str]) -> dict:
@@ -315,6 +323,7 @@ def from_dict(
     source: str = "",
     tags: Optional[dict] = None,
     ds: Optional[list] = None,
+    repeats: Optional[int] = None,
 ):
     overrides = dict(tags or {})
     matrix = dict(doc.get("matrix", {}))
@@ -336,11 +345,12 @@ def from_dict(
         matrix=matrix,
         device=doc.get("device", {}),
         fio=doc.get("fio", {}),
-        run=doc.get("run", {}),
+        run={**doc.get("run", {}), **({"repeats": repeats} if repeats else {})},
         tags={**doc.get("tags", {}), **overrides},
         source=source,
         tag_overrides=overrides,
         ds_override=list(ds or []),
+        repeats_override=repeats,
     )
     exp.validate()
     return exp

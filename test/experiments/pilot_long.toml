@@ -1,0 +1,40 @@
+# The longer runs of the pilot (120 s, a warm-up of 30 s) to compare with experiments/pilot.toml:
+#
+#   python3 -m lsvtest run experiments/pilot_long.toml --ko build/lsbdd-lf.ko --tag mode=lf
+#   python3 -m lsvtest run experiments/pilot_long.toml --ko build/lsbdd-bl.ko --tag mode=sy
+#
+name = "pilot_long"
+
+[device]
+backing = "/dev/nvme1n1"
+
+[matrix]
+ds = ["ht"]
+rw = ["rw:100", "rw:0"]
+bs = ["8k"]
+concurrency = [[8, 32]]
+
+[fio]
+ioengine = "io_uring"
+runtime = 120
+
+[fio.extra]
+ramp_time = 30
+registerfiles = 1
+fixedbufs = 1
+hipri = 0
+prio = 0
+norandommap = 0
+cpus_allowed_policy = "shared"
+cpus_allowed = "0-{last_cpu}"
+offset = "16k"
+
+[run]
+repeats = 5
+baseline = false
+precondition = "auto"
+region = 0.1
+
+[tags]
+mode = "lf"
+length = "120s"

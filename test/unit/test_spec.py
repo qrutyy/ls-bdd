@@ -168,3 +168,8 @@ def test_ds_keeps_only_the_given_indexes():
 def test_ds_must_be_in_the_experiment():
     with pytest.raises(spec.SpecError):
         spec.from_dict(doc(), ds=["rb"])
+
+
+def test_repeats_override_replaces_the_repeats_of_the_file():
+    assert spec.from_dict(doc(run={"repeats": 20}), repeats=1).repeats == 1
+    assert spec.from_dict(doc(run={"repeats": 20})).repeats == 20

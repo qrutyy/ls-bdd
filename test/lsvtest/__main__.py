@@ -58,10 +58,15 @@ def cmd_run(args) -> int:
         saved = out / "overrides.json"
         overrides = json.loads(saved.read_text()) if saved.exists() else {}
         exp = spec.load(
-            out / "experiment.toml", overrides.get("tags"), overrides.get("ds")
+            out / "experiment.toml",
+            overrides.get("tags"),
+            overrides.get("ds"),
+            overrides.get("repeats"),
         )
     elif args.experiment:
-        exp = spec.load(args.experiment, spec.parse_tag_args(args.tag), args.ds)
+        exp = spec.load(
+            args.experiment, spec.parse_tag_args(args.tag), args.ds, args.repeats
+        )
         out = runner.result_dir(args.out, exp)
     else:
         raise spec.SpecError("give an experiment file or --resume DIR")
@@ -141,6 +146,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="KEY=VALUE",
         help="set a tag of the experiment, repeatable (e.g. the build: --tag mode=sy)",
+    )
+    p.add_argument(
+        "--repeats",
+        type=int,
+        help="replace run.repeats of the experiment",
     )
     p.add_argument(
         "--ko",

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The experiments of the paper figures for every build of the module, and the
+# The experiments of the paper figures for both builds of the module, and the
 # figures. Run from test/ as root:
 #
 #   sudo ./run_paper.sh            # build, measure, plot
@@ -7,15 +7,19 @@
 #
 # Builds: lf (lock-free) and bl (blocking, a spinlock per bucket).
 # Experiments: paper_scaling (figs. 3-4), paper_ops (fig. 5), paper_lat (figs. 6-7).
-# The builds take turns within an experiment, so a drift of the machine (a warm
-# drive, the temperature) is shared by all of them.
 #
-# Results: $OUT/<build>/<experiment>-<time>/. An interrupted experiment goes on with
-#   python3 -m lsvtest run --resume $OUT/<build>/<experiment>-<time> --ko build/lsbdd-<build>.ko
-# and the figures are made again with the last command of this script.
+# The measurement goes in rounds: a round is one repeat of every point of the three
+# experiments, the builds taking turns within it, so a drift of the machine (a warm
+# drive, the temperature) is shared by both builds. ROUNDS rounds make the repeats.
+#
+# Results: $OUT/<build>/<experiment>/<experiment>-<time>/, a directory per round.
+# An interrupted round goes on with
+#   python3 -m lsvtest run --resume <that directory> --ko build/lsbdd-<build>.ko
+# the following ones with FROM=<round> ./run_paper.sh, and the figures are made again
+# with the last command of this script.
 #
 # Environment: OUT (results/paper), FIG (figures), KO_DIR (build), KDIR (the kernel
-# build tree), PYTHON (python3).
+# build tree), PYTHON (python3), ROUNDS (20, the repeats of the experiments), FROM (1).
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,6 +32,8 @@ FIG=${FIG:-figures}
 KO_DIR=${KO_DIR:-build}
 KDIR=${KDIR:-/lib/modules/$(uname -r)/build}
 PY=${PYTHON:-python3}
+ROUNDS=${ROUNDS:-20}
+FROM=${FROM:-1}
 SRC=$(cd ../src && pwd)
 
 build() { # build name, make arguments
@@ -41,7 +47,8 @@ build() { # build name, make arguments
 run() { # build name, experiment, lsvtest arguments
 	local name=$1 exp=$2
 	shift 2
-	$PY -m lsvtest run "experiments/$exp.toml" --ko "$KO_DIR/lsbdd-$name.ko" --out "$OUT/$name" $DRY "$@"
+	$PY -m lsvtest run "experiments/$exp.toml" --ko "$KO_DIR/lsbdd-$name.ko" \
+		--out "$OUT/$name/$exp" --repeats 1 $DRY "$@"
 }
 
 if [ -z "$DRY" ]; then
@@ -50,11 +57,14 @@ if [ -z "$DRY" ]; then
 	build bl type=sy
 fi
 
-for exp in paper_scaling paper_ops paper_lat; do
-	run lf "$exp" --tag mode=lf
-	run bl "$exp" --tag mode=sy
+for round in $(seq "$FROM" "$ROUNDS"); do
+	echo "=== round $round of $ROUNDS"
+	for exp in paper_scaling paper_ops paper_lat; do
+		run lf "$exp" --tag mode=lf
+		run bl "$exp" --tag mode=sy
+	done
 done
 
 if [ -z "$DRY" ]; then
-	$PY -m lsvtest figures "$OUT"/*/* --out "$FIG"
+	$PY -m lsvtest figures "$OUT"/*/*/* --out "$FIG"
 fi

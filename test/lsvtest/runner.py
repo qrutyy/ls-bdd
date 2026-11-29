@@ -183,8 +183,12 @@ class Runner:
             return
         (self.out / "fio").mkdir(parents=True, exist_ok=True)
         (self.out / "experiment.toml").write_text(self.exp.source)
-        if self.exp.tag_overrides or self.exp.ds_override:
-            overrides = {"tags": self.exp.tag_overrides, "ds": self.exp.ds_override}
+        if self.exp.tag_overrides or self.exp.ds_override or self.exp.repeats_override:
+            overrides = {
+                "tags": self.exp.tag_overrides,
+                "ds": self.exp.ds_override,
+                "repeats": self.exp.repeats_override,
+            }
             (self.out / "overrides.json").write_text(
                 json.dumps(overrides, indent=2) + "\n"
             )
