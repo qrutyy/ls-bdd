@@ -240,7 +240,10 @@ class Runner:
                 target = backing
 
             if plan.precondition:
-                self.system.fio(fio.precondition_args(target, plan.size))
+                offset = self.exp.fio.get("extra", {}).get("offset")
+                self.system.fio(
+                    fio.precondition_args(target, plan.size, point.bs, offset)
+                )
             args = fio.job_args(point, target, self.exp.fio, plan.size, plan.io_size)
             result = self.system.fio(args)
         except (FioError, ctl.LsvError) as e:

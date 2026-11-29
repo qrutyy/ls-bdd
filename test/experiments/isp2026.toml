@@ -12,8 +12,10 @@
 # Known differences from the shell system:
 #   - writing runs are bounded by bytes as well as by runtime (see
 #     runner.plan_io), so they cannot run past the end of the backing device;
-#   - preconditioning is one sequential pass with 128k blocks, where the shell
-#     system ran 10 jobs of 8k blocks over the same region.
+#   - preconditioning is one sequential pass with the blocks and the offset of the
+#     measurement (the shell system ran 10 jobs of 8k blocks over the same region):
+#     a read inside a larger written block would need the "previous key" of the
+#     index, which the hash table can only guess (see fio.precondition_args).
 #
 # Build the lock-free module first: make -C ../src type=lf
 #

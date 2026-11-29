@@ -86,9 +86,19 @@ def job_args(
     return args
 
 
-def precondition_args(filename: str, size: int, bs: int = 128 << 10) -> list[str]:
-    """One sequential pass over the region, so that reads hit mapped cells."""
-    return [
+def precondition_args(
+    filename: str, size: int, bs: int, offset: Optional[str] = None
+) -> list[str]:
+    """
+    One sequential pass over the region, so that reads hit mapped cells.
+
+    It writes with the block of the measurement and from its offset: a read
+    that starts inside a larger written block is a "previous key" query of the
+    index (ds_prev), which the hash table answers only by a heuristic and the
+    driver turns into BUG() when it fails. With the same block and offset every
+    key of a read is a key of a write.
+    """
+    args = [
         "fio",
         "--name=precondition",
         f"--filename={filename}",
@@ -100,6 +110,9 @@ def precondition_args(filename: str, size: int, bs: int = 128 << 10) -> list[str
         f"--size={size}",
         "--output-format=json",
     ]
+    if offset is not None:
+        args.append(f"--offset={offset}")
+    return args
 
 
 def _percentile(stats: dict, p: str) -> Optional[float]:

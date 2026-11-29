@@ -97,3 +97,11 @@ def test_extra_templates_follow_the_point():
     args = opts(fio.job_args(point(numjobs=8), "/dev/lsvbd1", cfg, size=1 << 30))
     assert args["cpus_allowed"] == "0-7"
     assert args["registerfiles"] == "1"
+
+
+def test_precondition_writes_with_the_block_and_the_offset_of_the_measurement():
+    args = fio.precondition_args("/dev/lsvbd1", 1 << 20, 8192, "16k")
+    assert "--bs=8192" in args and "--offset=16k" in args and "--rw=write" in args
+    assert not any(
+        a.startswith("--offset") for a in fio.precondition_args("/d", 1, 4096)
+    )
