@@ -5,8 +5,7 @@
 #   sudo ./run_paper.sh            # build, measure, plot
 #   sudo ./run_paper.sh --dry-run  # print what would be run
 #
-# Builds: lf (lock-free), bl (blocking, a spinlock per bucket), optik (blocking,
-# an OPTIK lock per bucket; only the hash table differs, so only it is run).
+# Builds: lf (lock-free) and bl (blocking, a spinlock per bucket).
 # Experiments: paper_scaling (figs. 3-4), paper_ops (fig. 5), paper_lat (figs. 6-7).
 # The builds take turns within an experiment, so a drift of the machine (a warm
 # drive, the temperature) is shared by all of them.
@@ -48,14 +47,12 @@ run() { # build name, experiment, lsvtest arguments
 if [ -z "$DRY" ]; then
 	mkdir -p "$KO_DIR"
 	build lf type=lf
-	build bl type=sy ht=bucket
-	build optik type=sy ht=optik
+	build bl type=sy
 fi
 
 for exp in paper_scaling paper_ops paper_lat; do
 	run lf "$exp" --tag mode=lf
-	run bl "$exp" --tag mode=sy --tag variant=bucket
-	run optik "$exp" --tag mode=sy --tag variant=optik --ds ht
+	run bl "$exp" --tag mode=sy
 done
 
 if [ -z "$DRY" ]; then

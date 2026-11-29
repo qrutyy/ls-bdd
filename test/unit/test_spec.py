@@ -140,16 +140,16 @@ def test_shipped_experiments_load():
 
 def test_tags_override_the_file_and_are_kept_apart():
     exp = spec.from_dict(
-        doc(tags={"mode": "lf", "paper": "x"}), tags={"mode": "sy", "variant": "optik"}
+        doc(tags={"mode": "lf", "paper": "x"}), tags={"mode": "sy", "batch": "second"}
     )
-    assert exp.tags == {"mode": "sy", "paper": "x", "variant": "optik"}
-    assert exp.tag_overrides == {"mode": "sy", "variant": "optik"}
+    assert exp.tags == {"mode": "sy", "paper": "x", "batch": "second"}
+    assert exp.tag_overrides == {"mode": "sy", "batch": "second"}
 
 
 def test_parse_tag_args():
-    assert spec.parse_tag_args(["mode=sy", "variant=optik"]) == {
+    assert spec.parse_tag_args(["mode=sy", "batch=second"]) == {
         "mode": "sy",
-        "variant": "optik",
+        "batch": "second",
     }
 
 

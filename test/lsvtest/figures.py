@@ -6,8 +6,8 @@ and, when gnuplot is installed, the EPS files.
 
 Give every result directory of the experiments paper_scaling, paper_ops and
 paper_lat, for every build of the module (the builds are told apart by the tags
-mode and variant, see experiments/paper_*.toml). The series are named index and
-build: ht-lf, ht-bl (a lock per bucket), ht-optik, sl-lf, sl-bl.
+mode, see experiments/paper_*.toml). The series are named index and
+build: ht-lf, ht-bl (a lock per bucket), sl-lf, sl-bl.
 
     fig3  IOPS of sequential reads against the number of request sources / queue depth
     fig4  the same for random reads
@@ -46,7 +46,7 @@ OPTIMAL = (8, 32)
 NO_CONTENTION = (1, 1)
 
 # The index of the series and, for the rest of the legend, the build it is made of.
-SERIES_ORDER = ["ht-lf", "ht-bl", "ht-optik", "sl-lf", "sl-bl", "nvme"]
+SERIES_ORDER = ["ht-lf", "ht-bl", "sl-lf", "sl-bl", "nvme"]
 
 # Every figure is drawn from one experiment: the points of the others were
 # measured under another protocol (e.g. paper_lat has no warm-up).
@@ -59,12 +59,7 @@ EXPERIMENT = {
 }
 
 # The tags of a build -> its suffix.
-BUILDS = {
-    ("lf", ""): "lf",
-    ("sy", ""): "bl",
-    ("sy", "bucket"): "bl",
-    ("sy", "optik"): "optik",
-}
+BUILDS = {"lf": "lf", "sy": "bl"}
 
 # (label, rw, share of reads)
 OPS = [
@@ -81,7 +76,6 @@ DS_COLOR = {"ht": "#c0392b", "sl": "#1f5fa8", "nvme": "#555555"}
 BUILD_STYLE = {  # dash type of a line, point type, fill of a box
     "lf": ("1", 7, "solid 0.7"),
     "bl": ("2", 9, "empty"),
-    "optik": ("4", 5, "pattern 4"),
     "": ("3", 2, "pattern 1"),
 }
 
@@ -133,26 +127,19 @@ def series_name(row) -> str:
     if row["target"] == RAW:
         return "nvme"
     mode = str(row.get("mode", "") or "")
-    variant = str(row.get("variant", "") or "")
-    if variant == "nan":
-        variant = ""
-    build = BUILDS.get((mode, variant)) or BUILDS.get((mode, ""))
+    build = BUILDS.get(mode)
     if build is None:
-        raise FigureError(f"unknown build: mode={mode!r} variant={variant!r}")
+        raise FigureError(f"unknown build: mode={mode!r}")
     return f"{row['ds']}-{build}"
 
 
 def prepare(dirs: list[Path]) -> pd.DataFrame:
     """One row per run and direction, with the name of its series."""
     df = load_runs(dirs)
-    for col in ("mode", "variant"):
-        if col not in df:
-            df[col] = ""
+    if "mode" not in df:
+        df["mode"] = ""
     df = df[df["error"].fillna(0) == 0] if "error" in df else df
-    # OPTIK is the lock of the hash table; the skip list of that build is the one of "bl"
-    df = df[
-        ~((df["ds"] != "ht") & (df["variant"].fillna("").astype(str) == "optik"))
-    ].copy()
+    df = df.copy()
     df["series"] = df.apply(series_name, axis=1)
     return df
 

@@ -96,18 +96,17 @@ coefficient of variation of IOPS.
 gnuplot scripts and EPS files:
 
 ```bash
-sudo ./run_paper.sh              # builds lf / bl / optik, measures, plots
+sudo ./run_paper.sh              # builds lf / bl, measures, plots
 sudo ./run_paper.sh --dry-run    # what it would do
 
 # or by hand, one build:
 sudo python3 -m lsvtest run experiments/paper_scaling.toml --ko build/lsbdd-bl.ko \
-     --tag mode=sy --tag variant=bucket          # --ds ht keeps only the hash table
+     --tag mode=sy                               # --ds ht keeps only the hash table
 python3 -m lsvtest figures results/paper/*/* --out figures   # [--mono] [--style bars] [--log-lat]
 ```
 
-The builds are told apart by the tags `mode` (`lf`, `sy`) and `variant` (`bucket`, `optik`; the
-latter is the lock of the hash table only, the skip list is the same). The series are named
-index and build: `ht-lf`, `ht-bl`, `ht-optik`, `sl-lf`, `sl-bl`, and `nvme` for a baseline.
+The builds are told apart by the tag `mode` (`lf`, `sy`). The series are named
+index and build: `ht-lf`, `ht-bl`, `sl-lf`, `sl-bl`, and `nvme` for a baseline.
 `--tag` and `--ds` are kept in `overrides.json` of the result directory, so `--resume` keeps them.
 
 | Figure | Experiment | What |

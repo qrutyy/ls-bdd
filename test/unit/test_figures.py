@@ -9,7 +9,7 @@ from lsvtest import figures
 
 FIELDS = [
     "experiment", "run_id", "repeat", "time", "target", "ds", "rw", "rwmixread", "bs",
-    "numjobs", "iodepth", "mode", "variant", "direction", "iops", "bw_bytes", "lat_p99_us", "error",
+    "numjobs", "iodepth", "mode", "direction", "iops", "bw_bytes", "lat_p99_us", "error",
 ]  # fmt: skip
 PAIRS = [(1, 4), (2, 8), (4, 16), (8, 32), (16, 64), (32, 128)]
 WORKLOADS = [
@@ -22,18 +22,17 @@ WORKLOADS = [
 ]
 
 
-def make_results(path, mode, variant=None, speed=1.0, repeats=10, seed=0, outlier=True):
+def make_results(path, mode, speed=1.0, repeats=10, seed=0, outlier=True):
     """The three experiments of one build: IOPS grows with the sources, a bit slower per build."""
     rng = np.random.default_rng(seed)
     path.mkdir(parents=True, exist_ok=True)
-    cols = FIELDS if variant is not None else [c for c in FIELDS if c != "variant"]
     experiments = (
         ("paper_scaling", [("rw", 100), ("randrw", 100)], PAIRS),
         ("paper_ops", WORKLOADS, [(8, 32)]),
         ("paper_lat", WORKLOADS, [(1, 1), (8, 32)]),
     )
     with (path / "runs.csv").open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols)
+        w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
         rid = 0
         for name, workloads, pairs in experiments:
@@ -67,18 +66,15 @@ def make_results(path, mode, variant=None, speed=1.0, repeats=10, seed=0, outlie
                                     "lat_p99_us": (50 + 10 * nj * qd / 8) / speed * rng.normal(1, 0.05),
                                     "error": 0,
                                 }  # fmt: skip
-                                if variant is not None:
-                                    row["variant"] = variant
                                 w.writerow(row)
                             rid += 1
 
 
 @pytest.fixture
 def dirs(tmp_path):
-    make_results(tmp_path / "lf", "lf", variant=None, speed=1.0)
-    make_results(tmp_path / "bl", "sy", variant="bucket", speed=0.8, seed=1)
-    make_results(tmp_path / "optik", "sy", variant="optik", speed=0.9, seed=2)
-    return [tmp_path / "lf", tmp_path / "bl", tmp_path / "optik"]
+    make_results(tmp_path / "lf", "lf", speed=1.0)
+    make_results(tmp_path / "bl", "sy", speed=0.8, seed=1)
+    return [tmp_path / "lf", tmp_path / "bl"]
 
 
 def test_describe_finds_the_outlier_and_keeps_it_out_of_the_whiskers():
@@ -95,37 +91,28 @@ def test_describe_without_outliers():
 
 
 @pytest.mark.parametrize(
-    "mode, variant, ds, expected",
+    "mode, ds, expected",
     [
-        ("lf", "", "ht", "ht-lf"),
-        ("sy", "", "sl", "sl-bl"),
-        ("sy", "bucket", "ht", "ht-bl"),
-        ("sy", "optik", "ht", "ht-optik"),
+        ("lf", "ht", "ht-lf"),
+        ("lf", "sl", "sl-lf"),
+        ("sy", "ht", "ht-bl"),
+        ("sy", "sl", "sl-bl"),
     ],
 )
-def test_series_names(mode, variant, ds, expected):
-    row = {"target": "lsv", "ds": ds, "mode": mode, "variant": variant}
+def test_series_names(mode, ds, expected):
+    row = {"target": "lsv", "ds": ds, "mode": mode}
     assert figures.series_name(row) == expected
 
 
 def test_series_name_of_the_bare_device_and_of_an_unknown_build():
-    assert (
-        figures.series_name({"target": "raw", "ds": "ht", "mode": "lf", "variant": ""})
-        == "nvme"
-    )
+    assert figures.series_name({"target": "raw", "ds": "ht", "mode": "lf"}) == "nvme"
     with pytest.raises(figures.FigureError):
-        figures.series_name({"target": "lsv", "ds": "ht", "mode": "xx", "variant": ""})
+        figures.series_name({"target": "lsv", "ds": "ht", "mode": "xx"})
 
 
-def test_builds_come_from_the_tags_even_when_one_directory_has_no_variant_column(dirs):
+def test_builds_come_from_the_tags(dirs):
     df = figures.prepare(dirs)
-    assert set(df["series"]) == {
-        "ht-lf",
-        "sl-lf",
-        "ht-bl",
-        "sl-bl",
-        "ht-optik",
-    }  # OPTIK is only of the hash table
+    assert set(df["series"]) == {"ht-lf", "sl-lf", "ht-bl", "sl-bl"}
 
 
 def test_scaling_points_have_every_pair_and_see_the_bad_run(dirs):
@@ -185,7 +172,7 @@ def test_make_mono_and_bars(dirs, tmp_path):
 
 
 def test_other_experiments_make_no_figure(tmp_path):
-    make_results(tmp_path / "d", "lf", variant=None)
+    make_results(tmp_path / "d", "lf")
     text = (tmp_path / "d" / "runs.csv").read_text()
     for name in ("paper_scaling", "paper_ops", "paper_lat"):
         text = text.replace(name, "smoke")

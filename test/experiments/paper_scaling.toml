@@ -2,8 +2,7 @@
 #
 # One description for every build of the module: pass the build with tags,
 #   python3 -m lsvtest run experiments/paper_scaling.toml --tag mode=lf
-#   python3 -m lsvtest run experiments/paper_scaling.toml --tag mode=sy --tag variant=bucket
-#   python3 -m lsvtest run experiments/paper_scaling.toml --tag mode=sy --tag variant=optik
+#   python3 -m lsvtest run experiments/paper_scaling.toml --tag mode=sy
 # (test/run_paper.sh does it for all of them) and give every result directory
 # to `python3 -m lsvtest figures`.
 #
