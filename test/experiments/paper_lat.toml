@@ -27,6 +27,8 @@ concurrency = [[1, 1], [8, 32]]
 [fio]
 ioengine = "io_uring"
 runtime = 60
+# the first CPU of the NUMA node of the drive (cat /sys/class/nvme/nvmeN/numa_node, lscpu)
+cpu_base = 0
 
 [fio.extra]
 registerfiles = 1
@@ -35,7 +37,7 @@ hipri = 0
 prio = 0
 norandommap = 0
 cpus_allowed_policy = "shared"
-cpus_allowed = "0-{last_cpu}"
+cpus_allowed = "{cpu_base}-{last_cpu}"
 offset = "16k"
 
 [run]

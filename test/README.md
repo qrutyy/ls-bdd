@@ -41,8 +41,9 @@ workloads: `randrw:70`. When `numjobs` and `iodepth` should vary together,
 `concurrency = [[1, 4], [8, 32]]` gives the pairs instead of a cross product.
 
 `[fio]` sets `ioengine` and `runtime`; `extra` passes any other fio option, and
-its string values may refer to `{numjobs}`, `{iodepth}` and `{last_cpu}` of the
-point, e.g. `cpus_allowed = "0-{last_cpu}"`.
+its string values may refer to `{numjobs}`, `{iodepth}`, `{cpu_base}` (`[fio] cpu_base`, the
+first CPU of the NUMA node of the drive, 0 by default) and `{last_cpu}` = `cpu_base + numjobs - 1`
+of the point, e.g. `cpus_allowed = "{cpu_base}-{last_cpu}"`.
 
 `[run]` sets the methodology:
 

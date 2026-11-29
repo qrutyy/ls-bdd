@@ -105,3 +105,12 @@ def test_precondition_writes_with_the_block_and_the_offset_of_the_measurement():
     assert not any(
         a.startswith("--offset") for a in fio.precondition_args("/d", 1, 4096)
     )
+
+
+def test_cpu_base_moves_the_cpus_of_the_jobs_to_another_numa_node():
+    cfg = {"cpu_base": 32, "extra": {"cpus_allowed": "{cpu_base}-{last_cpu}"}}
+    args = opts(fio.job_args(point(numjobs=8), "/dev/x", cfg, size=1 << 30))
+    assert args["cpus_allowed"] == "32-39"
+    cfg = {"extra": {"cpus_allowed": "{cpu_base}-{last_cpu}"}}
+    args = opts(fio.job_args(point(numjobs=8), "/dev/x", cfg, size=1 << 30))
+    assert args["cpus_allowed"] == "0-7"

@@ -47,7 +47,8 @@ def job_args(
     |size| bounds the region the workload touches. With |io_size| the job
     stops after that many bytes per job (or at runtime, whichever is first);
     without it the job runs for the whole runtime. String values of |extra|
-    may refer to {numjobs}, {iodepth} and {last_cpu} of the point.
+    may refer to {numjobs}, {iodepth}, {cpu_base} (fio_cfg["cpu_base"], the first CPU
+    of the NUMA node of the drive, 0 by default) and {last_cpu} = cpu_base + numjobs - 1.
     """
     args = [
         "fio",
@@ -76,11 +77,13 @@ def job_args(
         args.append(f"--io_size={io_size}")
     for key, value in fio_cfg.get("extra", {}).items():
         if isinstance(value, str):
-            # e.g. cpus_allowed = "0-{last_cpu}": one CPU per job
+            # e.g. cpus_allowed = "{cpu_base}-{last_cpu}": one CPU per job
+            cpu_base = int(fio_cfg.get("cpu_base", 0))
             value = value.format(
                 numjobs=point.numjobs,
                 iodepth=point.iodepth,
-                last_cpu=point.numjobs - 1,
+                cpu_base=cpu_base,
+                last_cpu=cpu_base + point.numjobs - 1,
             )
         args.append(f"--{key}={value}")
     return args
