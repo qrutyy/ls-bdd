@@ -87,7 +87,8 @@ class System:
         return ctl.open_backing(kind, size_gib)
 
     def device_size(self, path: str) -> int:
-        sectors = Path("/sys/class/block") / Path(path).name / "size"
+        # a /dev/disk/by-id/... name is a link to the device
+        sectors = Path("/sys/class/block") / Path(path).resolve().name / "size"
         return int(sectors.read_text()) * 512
 
     def create_device(self, dspec: ctl.DeviceSpec) -> str:

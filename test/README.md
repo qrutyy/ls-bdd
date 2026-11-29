@@ -99,7 +99,11 @@ gnuplot scripts and EPS files:
 sudo ./run_paper.sh              # builds lf / bl, measures in ROUNDS=20 rounds, plots
 sudo ./run_paper.sh --dry-run    # what it would do
 
-# before it, the pilot: are 60 s runs as good as 120 s ones, and how long is a preconditioning
+# before it, the speed of the preconditioning (it decides how long the run takes):
+sudo python3 bench_precondition.py --backing /dev/disk/by-id/nvme-... \
+     --build lf=build/lsbdd-lf.ko --build bl=build/lsbdd-bl.ko   # [--region 0.01 for a quick trial]
+
+# the pilot: are 60 s runs as good as 120 s ones, and how long is a preconditioning
 python3 -m lsvtest run experiments/pilot.toml      --ko build/lsbdd-lf.ko --tag mode=lf
 python3 -m lsvtest run experiments/pilot_long.toml --ko build/lsbdd-lf.ko --tag mode=lf
 
