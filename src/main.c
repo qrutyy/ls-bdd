@@ -111,7 +111,8 @@ static s32 setup_write_in_clone_segments(struct bio *main_bio, struct bio *clone
 	pr_debug("WRITE: Old rs %p\n", old_value);
 	pr_debug("WRITE: key: %llu, sec: %llu\n", orig_sector, curr_value->redirected_sector);
 
-	if (old_value) {
+	/* Where an insert replaces the value, removing first would leave a moment without the key, and a read at it would fail. */
+	if (old_value && !ds_insert_replaces(redir_mng->sel_ds)) {
 		pr_debug("WRITE: remove old mapping key %lld old_val: %lld, new_val %lld\n", orig_sector,
 			 old_value->redirected_sector, curr_value->redirected_sector);
 		ds_remove(redir_mng->sel_ds, orig_sector, lsbdd_value_cache);

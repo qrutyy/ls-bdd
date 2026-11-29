@@ -105,6 +105,12 @@ void lf_list_free(struct lf_list *list, struct kmem_cache *lsbdd_node_cache, str
 	while (node && node != list->tail) {
 		next = STRIP_MARK(node->next);
 
+		if (HAS_MARK(node->next)) {
+			/* Deleted logically, so it is in the removed stack and is freed there. */
+			node = next;
+			continue;
+		}
+
 		if (node == last_freed_node_addr) { // List structure corruption check
 			pr_warn("%s: Attempting to double-free node %p (key %llu) in main list. Skipping.\n", __func__, node, node->key);
 		} else {
@@ -279,6 +285,26 @@ retry_search_outer:
 	return NULL;
 }
 
+/**
+ * Deletes the node logically (marks it) and puts it into the removed stack, once.
+ * The caller has found the node unmarked, a concurrent deleter may be faster.
+ */
+static void retire_node(struct lf_list *list, struct lf_list_node *node)
+{
+	struct lf_list_node *succ = NULL;
+
+	while (1) {
+		succ = node->next;
+		if (HAS_MARK(succ))
+			return;
+		if (SYNC_LCAS(&(node->next), succ, MARK_NODE(succ)) == succ) {
+			atomic64_dec(&list->size);
+			add_to_removed_stack(list, node);
+			return;
+		}
+	}
+}
+
 struct lf_list_node *lf_list_add(struct lf_list *list, sector_t key, void *val, struct kmem_cache *list_node_cache)
 {
 	struct lf_list_node *left = NULL, *right = NULL;
@@ -294,16 +320,20 @@ struct lf_list_node *lf_list_add(struct lf_list *list, sector_t key, void *val, 
 			kmem_cache_free(list_node_cache, new_node);
 			return NULL; // Indicate failure
 		}
-		if (right != list->tail && right->key == key) {
-			pr_debug("lf_list_add: Duplicate key %llu found. Freeing new_node %p.\n", key, new_node);
-			kmem_cache_free(list_node_cache, new_node); // Free the unused node
-			return NULL;
-		}
 		new_node->next = right;
-		if (SYNC_LCAS(&(left->next), right, new_node) == right) {
-			ATOMIC_FAI(&list->size);
-			return new_node;
+		if (SYNC_LCAS(&(left->next), right, new_node) != right)
+			continue;
+
+		ATOMIC_FAI(&list->size);
+		if (right != list->tail && right->key == key) {
+			/*
+			 * The key is there: the new node went in front of the old one, so a reader
+			 * finds the key all the time (the new node first), and then the old node is
+			 * deleted logically. This replaces the value without a moment of absence.
+			 */
+			retire_node(list, right);
 		}
+		return new_node;
 	}
 
 	return new_node;

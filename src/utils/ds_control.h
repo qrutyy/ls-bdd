@@ -48,4 +48,7 @@ int ds_insert(struct lsbdd_ds *ds, sector_t key, void *value, struct lsbdd_cache
 sector_t ds_last(struct lsbdd_ds *ds, sector_t key);
 bool ds_empty_check(struct lsbdd_ds *ds);
 
+/* True if ds_insert() of a present key replaces its value: the old mapping needs no ds_remove() before. */
+bool ds_insert_replaces(struct lsbdd_ds *ds);
+
 #endif

@@ -240,6 +240,14 @@ sector_t ds_last(struct lsbdd_ds *ds, sector_t key)
 	BUG();
 }
 
+bool ds_insert_replaces(struct lsbdd_ds *ds)
+{
+	BUG_ON(!ds);
+
+	/* Inserting a key that is there replaces its value, without a moment of absence. */
+	return ds->type == SKIPLIST_TYPE || ds->type == HASHTABLE_TYPE;
+}
+
 bool ds_empty_check(struct lsbdd_ds *ds)
 {
 	BUG_ON(!ds);
