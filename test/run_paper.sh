@@ -12,6 +12,10 @@
 # experiments, the builds taking turns within it, so a drift of the machine (a warm
 # drive, the temperature) is shared by both builds. ROUNDS rounds make the repeats.
 #
+# A run that fails (fio error, say) does not stop the script: the failures are listed
+# in failures.jsonl of the result directory, counted, and the script exits with 1 after
+# the figures, if there were any.
+#
 # Results: $OUT/<build>/<experiment>/<experiment>-<time>/, a directory per round.
 # An interrupted round goes on with
 #   python3 -m lsvtest run --resume <that directory> --ko build/lsbdd-<build>.ko
@@ -35,6 +39,7 @@ KDIR=${KDIR:-/lib/modules/$(uname -r)/build}
 PY=${PYTHON:-python3}
 ROUNDS=${ROUNDS:-20}
 FROM=${FROM:-1}
+BAD=0
 EXP_DIR=${EXP_DIR:-experiments}
 SRC=$(cd ../src && pwd)
 
@@ -50,7 +55,10 @@ run() { # build name, experiment, lsvtest arguments
 	local name=$1 exp=$2
 	shift 2
 	$PY -m lsvtest run "$EXP_DIR/$exp.toml" --ko "$KO_DIR/lsbdd-$name.ko" \
-		--out "$OUT/$name/$exp" --repeats 1 $DRY "$@"
+		--out "$OUT/$name/$exp" --repeats 1 $DRY "$@" || {
+		echo "!!! $name $exp: some runs failed (round $round)"
+		BAD=$((BAD + 1))
+	}
 }
 
 if [ -z "$DRY" ]; then
@@ -69,4 +77,9 @@ done
 
 if [ -z "$DRY" ]; then
 	$PY -m lsvtest figures "$OUT"/*/*/* --out "$FIG"
+fi
+
+if [ "$BAD" -ne 0 ]; then
+	echo "$BAD experiment runs had failures: see failures.jsonl in $OUT/*/*/*"
+	exit 1
 fi
