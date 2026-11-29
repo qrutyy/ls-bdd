@@ -106,7 +106,7 @@ python3 -m lsvtest run experiments/pilot_long.toml --ko build/lsbdd-lf.ko --tag 
 # or by hand, one build:
 sudo python3 -m lsvtest run experiments/paper_scaling.toml --ko build/lsbdd-bl.ko \
      --tag mode=sy                               # --ds ht keeps only the hash table
-python3 -m lsvtest figures results/paper/*/* --out figures   # [--mono] [--style bars] [--log-lat]
+python3 -m lsvtest figures results/paper/*/*/* --out figures   # [--mono] [--style bars] [--log-lat]
 ```
 
 The builds are told apart by the tag `mode` (`lf`, `sy`). The series are named
@@ -137,9 +137,10 @@ the interval instead). `figures_table.csv` has, for every point, the repeats, th
 interval, the coefficient of variation and the number of outliers. Styles are solid, dashed and
 dash-dotted by build and red / blue by index, so a black and white print (`--mono`) still reads.
 
-The descriptions use 120 s runs and 10 repeats instead of the paper's 180 s and 25, to fit the three
-builds into a week: 1500 runs in all (about 58 hours of fio, plus the preconditioning of every run
-that reads). The numbers are in the header of each file.
+The descriptions use 60 s runs (a 10 s warm-up) and 20 repeats instead of the paper's 180 s (60 s)
+and 25, to fit the two builds into a week: 2400 runs in all (about 44 hours of fio, plus the
+preconditioning of every run that reads that has to be timed with `pilot.toml`). The numbers are
+in the header of each file. `smoke_paper.sh` makes a trial of the whole pipeline with 1 s runs.
 
 ### Unit tests
 
