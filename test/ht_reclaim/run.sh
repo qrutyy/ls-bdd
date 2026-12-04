@@ -22,6 +22,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 
 REPEATS=10
+RUN_MS=10000            # length of one step of a scaling case
 VARIANTS="dta ebr ebr+"
 CASES="hit miss hot churn stall-pool memory"
 OUT="$REPO/test/ht_reclaim/results/$(hostname -s)-$(date +%Y%m%d-%H%M%S)"
@@ -33,6 +34,7 @@ usage() {
 	cat <<EOF
 usage: sudo $0 [options]
   --repeats N        runs of every (variant, case)         [$REPEATS]
+  --run-ms MS        length of one step of a scaling case  [$RUN_MS]
   --variants "..."   subset of: dta ebr ebr+               [$VARIANTS]
   --cases "..."      subset of: hit miss hot churn stall-pool memory stall   [$CASES]
   --cpus N           keep only CPUs 0..N-1 online (hotplug, restored on exit)
@@ -50,6 +52,7 @@ EOF
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--repeats) REPEATS=$2; shift 2 ;;
+	--run-ms) RUN_MS=$2; shift 2 ;;
 	--variants) VARIANTS=$2; shift 2 ;;
 	--cases) CASES=$2; shift 2 ;;
 	--cpus) CPUS=$2; shift 2 ;;
@@ -88,6 +91,7 @@ esac
 echo "variants: $VARIANTS"
 echo "cases:    $CASES"
 echo "repeats:  $REPEATS"
+echo "run-ms:   $RUN_MS (per step, 100..120000)"
 echo "out:      $OUT"
 [ -n "$CPUS" ] && echo "cpus:     0..$((CPUS - 1)) online"
 [ "$DRY" = 1 ] && exit 0
@@ -133,6 +137,7 @@ fi
 	echo "online_cpus: $(nproc)"
 	echo "possible_cpus: $(nproc --all)"
 	echo "repeats: $REPEATS"
+	echo "run_ms: $RUN_MS"
 	echo "variants: $VARIANTS"
 	echo "cases: $CASES"
 	echo "governors: $(sort -u /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor 2>/dev/null | tr '\n' ' ')"
@@ -158,6 +163,13 @@ for v in $VARIANTS; do
 	fi
 done
 
+# KUnit stops a case after its timeout (300 s unless raised), and a scaling case
+# does log2(CPUs)+1 steps.
+steps=$(($(nproc) > 1 ? $(awk -v n="$(nproc)" 'BEGIN{print int(log(n)/log(2))}') + 1 : 1))
+if [ $((steps * RUN_MS / 1000)) -gt 250 ]; then
+	die "$steps steps of $RUN_MS ms would hit the KUnit timeout of 300 s, use a smaller --run-ms"
+fi
+
 # ---- runs ---------------------------------------------------------------------
 # KUnit takes filter_glob only when the kunit module is loaded: writing it to
 # /sys/module/kunit/parameters/ later selects nothing. So kunit is reloaded
@@ -179,7 +191,7 @@ run_one() { # variant case repeat
 	rmmod kunit 2>/dev/null
 	modprobe kunit enable=1 filter_glob="${suite}.*${t}*" || die "modprobe kunit failed"
 	dmesg -C
-	if ! insmod "$OUT/build_$v/src/lsv.ko" 2>"$OUT/insmod.err"; then
+	if ! insmod "$OUT/build_$v/src/lsv.ko" htb_run_ms="$RUN_MS" 2>"$OUT/insmod.err"; then
 		echo "   insmod failed for $v/$c: $(cat "$OUT/insmod.err")"
 		return 1
 	fi

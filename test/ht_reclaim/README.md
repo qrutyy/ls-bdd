@@ -55,6 +55,7 @@ Several machines in one plot: `analyze.py DIR_A DIR_B --out report_both`.
 | option | |
 |---|---|
 | `--repeats N` | runs of each (variant, case), default 10. The order of the variants rotates every round |
+| `--run-ms MS` | length of one step of a scaling case, default 10000. Passed to the module as `htb_run_ms` |
 | `--variants "dta ebr ebr+"` | a subset |
 | `--cases "hit miss hot churn stall-pool memory"` | a subset |
 | `--cpus N` | keeps CPUs `0..N-1` online for the run (hotplug) and restores them on exit. Use it to take one socket or to sweep the machine size |
@@ -68,10 +69,13 @@ reloaded for each, KUnit reads the filter only at load time).
 ### How long
 
 One round is 3 variants x 5 cases, each case loads the module once. A scaling case
-takes about 1 s per step and has `log2(CPUs)+1` steps, `stall-pool` takes 6 s. Measured
-on a 4-CPU VM: about 2.5 min per round. On 128 CPUs there are 8 steps instead of 3, so
-expect about 3-4 min per round (an estimate, not a measurement) and `--repeats 10` in
-about 30-40 min, plus the builds (a few minutes).
+takes `--run-ms` per step (default 10 s) and has `log2(CPUs)+1` steps; `stall-pool`
+takes 6 s. On 128 CPUs that is 8 steps, so about 80 s per scaling case, 4 of them per
+variant: roughly 16-17 min per round and `--repeats 10` in about 2.5-3 hours (an
+estimate from the arithmetic, not a measurement), plus the builds. With
+`--run-ms 1000` it is about 10 times shorter but each point is one noisy second;
+`--repeats 5 --run-ms 5000` is a reasonable middle. KUnit has a base timeout of 300 s per case (slow cases may get more, the check is conservative),
+so `run.sh` refuses a `--run-ms` that would not fit.
 
 ### Memory warning: the `stall` case
 

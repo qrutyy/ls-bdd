@@ -5,6 +5,7 @@
 #include <linux/delay.h>
 #include <linux/jiffies.h>
 #include <linux/math64.h>
+#include <linux/moduleparam.h>
 #include <linux/prandom.h>
 #include <linux/random.h>
 #include <linux/sched/clock.h>
@@ -45,6 +46,16 @@
 /* log-linear latency histogram: 16 sub-buckets per power of two, ~6% error */
 #define LSV_HTB_HIST_SUB_BITS	4
 #define LSV_HTB_HIST_SIZE	(64 << LSV_HTB_HIST_SUB_BITS)
+
+/* insmod lsv.ko htb_run_ms=10000: a longer step averages out more noise */
+static unsigned int htb_run_ms = LSV_HTB_RUN_MS;
+module_param(htb_run_ms, uint, 0444);
+MODULE_PARM_DESC(htb_run_ms, "length of one step of a scaling benchmark, ms (100..120000)");
+
+static unsigned int htb_step_ms(void)
+{
+	return clamp(htb_run_ms, 100U, 120000U);
+}
 
 struct lsv_htb_value {
 	refcount_t ref;
@@ -585,8 +596,8 @@ static void htb_scaling(struct kunit *test, const char *name, enum lsv_htb_op op
 		ctx->op = op;
 
 		memset(&res, 0, sizeof(res));
-		htb_run(ctx, threads, LSV_HTB_RUN_MS, false, &res);
-		htb_report(test, name, threads, LSV_HTB_RUN_MS, &res);
+		htb_run(ctx, threads, htb_step_ms(), false, &res);
+		htb_report(test, name, threads, htb_step_ms(), &res);
 
 		htb_stop(ctx);
 	}
