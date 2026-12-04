@@ -1,0 +1,110 @@
+# ht_reclaim: dta vs ebr vs ebr+ on a many-core machine
+
+Compares the memory reclamation of the lock-free hash table (`make ht=dta|ebr|ebr+`,
+see `docs/ebr.md`) with the KUnit benchmarks of the table
+(`src/utils/lock-free/ht_tests/suites/kunit_lsv_ht_perf.c`). Every case sweeps
+1, 2, 4, ... `num_online_cpus()` participants, so the contention grows with the machine.
+The driver itself is not involved: the table is not reachable from the I/O path yet.
+
+| case | what a participant does | contention |
+|---|---|---|
+| `hit` | pins a prefilled key and puts it back | reads spread over 64K keys |
+| `miss` | looks up an absent key | reads, nothing found |
+| `hot` | `hit` on the 16 keys of one bucket | reads, everybody on one cache line |
+| `churn` | inserts a new key and removes it | writes: every op retires a cell |
+| `stall-pool` | one participant stalls inside a traversal, the rest churn, pool of 69K cells | garbage held back, inserts fail |
+| `memory` | nothing, reports bytes per entry | |
+
+## Machine requirements
+
+- Linux with root, kernel headers of the running kernel (`/lib/modules/$(uname -r)/build`),
+  gcc, make, and KUnit as a module (`CONFIG_KUNIT=m`; Fedora: `kernel-modules-internal`).
+  Developed on Fedora 7.2.9 aarch64; the driver is documented as compatible with 7.2.9.
+- `lscpu`, `numactl` (optional, goes to the metadata).
+- Python 3 with pandas, numpy, matplotlib for `analyze.py`, on this machine or any other.
+- A quiet machine. Pin the frequency governor to `performance` and stop other load.
+  A one-socket and a two-socket run answer different questions (cores vs NUMA), so
+  it is worth doing both and comparing them with `analyze.py`.
+
+## Clone and run
+
+```bash
+git clone https://github.com/qrutyy/ls-bdd
+cd ls-bdd
+git switch bench/ht-reclaim
+
+# 1. look at the plan, nothing is touched
+sudo test/ht_reclaim/run.sh --dry-run
+
+# 2. quick sanity run: 2 repeats, a few minutes
+sudo test/ht_reclaim/run.sh --repeats 2 --out /tmp/htr-smoke
+
+# 3. the real run: 10 repeats of everything (see "How long" below)
+sudo test/ht_reclaim/run.sh --repeats 10 --out ~/htr-$(hostname -s)
+
+# 4. tables and plots (anywhere, the result directory is self-contained)
+python3 -m venv .venv && . .venv/bin/activate && pip install pandas numpy matplotlib
+python3 test/ht_reclaim/analyze.py ~/htr-$(hostname -s)
+# the report is in ~/htr-<host>/report/
+```
+
+Several machines in one plot: `analyze.py DIR_A DIR_B --out report_both`.
+
+### Options of `run.sh`
+
+| option | |
+|---|---|
+| `--repeats N` | runs of each (variant, case), default 10. The order of the variants rotates every round |
+| `--variants "dta ebr ebr+"` | a subset |
+| `--cases "hit miss hot churn stall-pool memory"` | a subset |
+| `--cpus N` | keeps CPUs `0..N-1` online for the run (hotplug) and restores them on exit. Use it to take one socket or to sweep the machine size |
+| `--out DIR` | where to write |
+| `--unbounded-stall` + `--cases "... stall"` | adds the case with unbounded garbage, see the warning below |
+
+Every run builds the three modules into `OUT/build_<variant>` (a copy, the sources
+stay clean) and loads one case at a time with `filter_glob` (the `kunit` module is
+reloaded for each, KUnit reads the filter only at load time).
+
+### How long
+
+One round is 3 variants x 5 cases, each case loads the module once. A scaling case
+takes about 1 s per step and has `log2(CPUs)+1` steps, `stall-pool` takes 6 s. Measured
+on a 4-CPU VM: about 2.5 min per round. On 128 CPUs there are 8 steps instead of 3, so
+expect about 3-4 min per round (an estimate, not a measurement) and `--repeats 10` in
+about 30-40 min, plus the builds (a few minutes).
+
+### Memory warning: the `stall` case
+
+`stall` (unbounded garbage while one participant is stalled for 6 s) is excluded by
+default. On 4 CPUs it reached 20M retired cells (about 0.7 GB); on 128 CPUs it
+grows with the number of churning participants (rough extrapolation: tens of GB) and
+can OOM the machine. Enable it only with enough RAM, and start with `--cpus 16`.
+
+## What is written
+
+```
+OUT/meta.txt                   kernel, lscpu, numactl -H, governors, git commit, ...
+OUT/build_<variant>/           the built modules and build logs
+OUT/raw/<variant>/<case>_r<N>.txt   KUnit output of each run
+OUT/report/runs.csv            one row per (variant, case, threads, repeat)
+OUT/report/summary.csv         median and bootstrap 95% CI over the repeats
+OUT/report/compare.csv         ebr+ against ebr: ratio, CI, permutation p-value
+OUT/report/memory.csv          bytes per entry
+OUT/report/<metric>_<case>.png metric vs participants (kops_s, p50, p99, p99.9)
+OUT/report/ratio_kops_s.png    ebr+ / ebr per case; ringed points have p < 0.01
+OUT/report/ratio_p99.png
+OUT/report/stall.png           peak cells (stall) and failed inserts (stall-pool)
+```
+
+With fewer than 5 repeats `analyze.py` warns: the intervals and p-values mean little.
+Treat p-values of the 20+ comparisons in `compare.csv` with care, they are not
+corrected for multiple testing.
+
+## Reading the results
+
+- The throughput of `stall-pool` counts failed inserts as operations, and a failed
+  operation is cheap, so a variant that fails more looks faster. Read it together
+  with `failed` in `stall.png`.
+- `ns/op` in the raw output is CPU time of one participant per operation, `kops/s`
+  is the sum of all participants.
+- Results of different kernels, CPUs or governors are not comparable with each other.
