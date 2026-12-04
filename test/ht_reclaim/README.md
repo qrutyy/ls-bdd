@@ -18,7 +18,9 @@ The driver itself is not involved: the table is not reachable from the I/O path 
 ## Machine requirements
 
 - Linux with root, kernel headers of the running kernel (`/lib/modules/$(uname -r)/build`),
-  gcc, make, and KUnit as a module (`CONFIG_KUNIT=m`; Fedora: `kernel-modules-internal`).
+  gcc, make, and KUnit in the kernel: as a module (`CONFIG_KUNIT=m`; Fedora:
+  `kernel-modules-internal`) or built in (`CONFIG_KUNIT=y`). Without it the module has
+  no benchmarks at all (`grep CONFIG_KUNIT= /boot/config-$(uname -r)`).
   Developed on Fedora 7.2.9 aarch64; the driver is documented as compatible with 7.2.9.
 - `lscpu`, `numactl` (optional, goes to the metadata).
 - Python 3 with pandas, numpy, matplotlib for `analyze.py`, on this machine or any other.
@@ -63,12 +65,16 @@ Several machines in one plot: `analyze.py DIR_A DIR_B --out report_both`.
 | `--unbounded-stall` + `--cases "... stall"` | adds the case with unbounded garbage, see the warning below |
 
 Every run builds the three modules into `OUT/build_<variant>` (a copy, the sources
-stay clean) and loads one case at a time with `filter_glob` (the `kunit` module is
-reloaded for each, KUnit reads the filter only at load time).
+stay clean). One `insmod` per (variant, round) runs all the chosen cases, picked by the
+module parameter `htb_cases` (with `htb_run_ms` for the step length), the KUnit filter is
+not needed for that. With KUnit as a module `run.sh` also sets its filter, so the
+regression and stress suites of `lsv.ko` do not run; with built-in KUnit the filter cannot
+be set, those suites run on every `insmod` and add about a minute each
+(`--no-kunit-filter` makes the module case behave the same way, for testing).
 
 ### How long
 
-One round is 3 variants x 5 cases, each case loads the module once. A scaling case
+One round is 3 variants x 5 cases, the cases of a variant share one module load. A scaling case
 takes `--run-ms` per step (default 10 s) and has `log2(CPUs)+1` steps; `stall-pool`
 takes 6 s. On 128 CPUs that is 8 steps, so about 80 s per scaling case, 4 of them per
 variant: roughly 16-17 min per round and `--repeats 10` in about 2.5-3 hours (an
@@ -89,7 +95,7 @@ can OOM the machine. Enable it only with enough RAM, and start with `--cpus 16`.
 ```
 OUT/meta.txt                   kernel, lscpu, numactl -H, governors, git commit, ...
 OUT/build_<variant>/           the built modules and build logs
-OUT/raw/<variant>/<case>_r<N>.txt   KUnit output of each run
+OUT/raw/<variant>/all_r<N>.txt      KUnit output of each (variant, round)
 OUT/report/runs.csv            one row per (variant, case, threads, repeat)
 OUT/report/summary.csv         median and bootstrap 95% CI over the repeats
 OUT/report/compare.csv         ebr+ against ebr: ratio, CI, permutation p-value

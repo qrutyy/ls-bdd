@@ -10,6 +10,7 @@
 #include <linux/random.h>
 #include <linux/sched/clock.h>
 #include <linux/slab.h>
+#include <linux/string.h>
 #include <linux/timekeeping.h>
 #include <kunit/test.h>
 
@@ -56,6 +57,42 @@ static unsigned int htb_step_ms(void)
 {
 	return clamp(htb_run_ms, 100U, 120000U);
 }
+
+/*
+ * insmod lsv.ko htb_cases=hit,churn: the cases to run, the others are skipped.
+ * Names: hit miss hot churn stall-pool stall memory. Not set: all of them but
+ * "stall", whose garbage is unbounded and grows with the number of CPUs.
+ * It is a parameter of the module and not a KUnit filter, because the filter
+ * can only be set when the kunit module is loaded, and not at all when KUnit
+ * is built into the kernel.
+ */
+static char *htb_cases;
+module_param(htb_cases, charp, 0444);
+MODULE_PARM_DESC(htb_cases, "comma separated cases to run, default: all but stall");
+
+static bool htb_case_enabled(const char *name)
+{
+	const char *p = htb_cases;
+	size_t len = strlen(name);
+
+	if (!p || !*p)
+		return strcmp(name, "stall");
+
+	while (*p) {
+		size_t n = strcspn(p, ",");
+
+		if (n == len && !strncmp(p, name, n))
+			return true;
+		p += n + (p[n] == ',');
+	}
+	return false;
+}
+
+#define HTB_SKIP_UNLESS(test, name)                                           \
+	do {                                                                  \
+		if (!htb_case_enabled(name))                                  \
+			kunit_skip(test, "case %s is not in htb_cases", name); \
+	} while (0)
 
 struct lsv_htb_value {
 	refcount_t ref;
@@ -589,6 +626,7 @@ static void htb_scaling(struct kunit *test, const char *name, enum lsv_htb_op op
 	struct lsv_htb_result res;
 	unsigned int threads;
 
+	HTB_SKIP_UNLESS(test, name);
 	for (threads = 1; threads <= num_online_cpus(); threads *= 2) {
 		KUNIT_ASSERT_EQ(test, htb_table_create(ctx, LSV_HTB_TABLE, LONG_MAX), 0);
 		if (prefill)
@@ -636,6 +674,7 @@ static void htb_stalled(struct kunit *test, const char *name, long max_cells)
 	struct lsv_htb_ctx *ctx = test->priv;
 	struct lsv_htb_result res;
 
+	HTB_SKIP_UNLESS(test, name);
 	KUNIT_ASSERT_GE(test, threads, 2U);
 	KUNIT_ASSERT_EQ(test, htb_table_create(ctx, LSV_HTB_TABLE, max_cells), 0);
 	htb_fill(ctx);
@@ -674,6 +713,7 @@ static void LSV_KTEST(htb_memory)(struct kunit *test)
 	struct lsv_htb_ctx *ctx = test->priv;
 	size_t table;
 
+	HTB_SKIP_UNLESS(test, "memory");
 	KUNIT_ASSERT_EQ(test, htb_table_create(ctx, LSV_HTB_TABLE, LONG_MAX), 0);
 	htb_fill(ctx);
 

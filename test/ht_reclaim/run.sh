@@ -28,6 +28,7 @@ CASES="hit miss hot churn stall-pool memory"
 OUT="$REPO/test/ht_reclaim/results/$(hostname -s)-$(date +%Y%m%d-%H%M%S)"
 CPUS=""                 # limit the online CPUs to the first N for the run
 UNBOUNDED_STALL=0
+FORCE_NO_FILTER=0
 DRY=0
 
 usage() {
@@ -41,6 +42,7 @@ usage: sudo $0 [options]
   --out DIR          results directory                     [$OUT]
   --unbounded-stall  also allow the "stall" case, see below
   --dry-run          print the plan and exit
+  --no-kunit-filter  do not use the KUnit filter, run the other suites of the module too
 
 The "stall" case lets the garbage of a stalled participant grow without a
 bound for 6 s: about 20M cells (~0.7 GB) on 4 CPUs and proportionally more on
@@ -59,6 +61,7 @@ while [ $# -gt 0 ]; do
 	--out) OUT=$2; shift 2 ;;
 	--unbounded-stall) UNBOUNDED_STALL=1; shift ;;
 	--dry-run) DRY=1; shift ;;
+	--no-kunit-filter) FORCE_NO_FILTER=1; shift ;;
 	-h | --help) usage; exit 0 ;;
 	*) echo "unknown option $1" >&2; usage >&2; exit 2 ;;
 	esac
@@ -99,7 +102,23 @@ echo "out:      $OUT"
 [ "$(id -u)" = 0 ] || die "run as root (insmod, debugfs)"
 KDIR=/lib/modules/$(uname -r)/build
 [ -d "$KDIR" ] || die "no kernel headers at $KDIR"
-modinfo kunit >/dev/null 2>&1 || die "no kunit module (CONFIG_KUNIT=m)"
+# KUnit is either a module (Fedora: kernel-modules-internal) or built in.
+if modinfo kunit >/dev/null 2>&1; then
+	KUNIT=module
+elif [ -d /sys/module/kunit ]; then
+	KUNIT=builtin
+else
+	die "this kernel has no KUnit (CONFIG_KUNIT), check: grep CONFIG_KUNIT= /boot/config-$(uname -r)"
+fi
+if [ "$FORCE_NO_FILTER" = 1 ]; then
+	# as with built-in KUnit: no filter, a kunit module without a leftover one
+	rmmod lsv kunit 2>/dev/null
+	modprobe kunit enable=1 2>/dev/null
+	KUNIT=builtin
+fi
+mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug ||
+	die "debugfs is not mounted"
+echo "kunit:    $KUNIT"
 
 mkdir -p "$OUT/raw" || die "cannot create $OUT"
 
@@ -171,38 +190,42 @@ if [ $((steps * RUN_MS / 1000)) -gt 250 ]; then
 fi
 
 # ---- runs ---------------------------------------------------------------------
-# KUnit takes filter_glob only when the kunit module is loaded: writing it to
-# /sys/module/kunit/parameters/ later selects nothing. So kunit is reloaded
-# for every run.
+# One insmod per (variant, round) runs all the chosen cases: they are picked by
+# the module parameter htb_cases. With KUnit as a module its filter additionally
+# keeps the other suites of lsv.ko (regression, stress) from running; the filter
+# can only be set when the kunit module is loaded, and not at all when it is
+# built in, where those suites run on every insmod (about a minute each).
 rmmod lsv 2>/dev/null
-rmmod kunit 2>/dev/null
-modprobe kunit enable=1 || die "modprobe kunit failed"
+CASES_CSV=${CASES// /,}
 
 FAILED=0
 read -r -a VARR <<<"$VARIANTS"
 nvar=${#VARR[@]}
 
-run_one() { # variant case repeat
-	local v=$1 c=$2 r=$3 t suite
-	t=$(case_test "$c")
-	# the impl names of the suites: lsv_ht_dta_perf, lsv_ht_ebr_perf, lsv_ht_ebr+_perf
-	suite="lsv_ht_${v}_perf"
+run_one() { # variant round
+	local v=$1 r=$2 f c
+	f="$OUT/raw/$v/all_r$r.txt"
 	rmmod lsv 2>/dev/null
-	rmmod kunit 2>/dev/null
-	modprobe kunit enable=1 filter_glob="${suite}.*${t}*" || die "modprobe kunit failed"
+	if [ "$KUNIT" = module ]; then
+		rmmod kunit 2>/dev/null
+		modprobe kunit enable=1 filter_glob="lsv_ht_${v}_perf" || die "modprobe kunit failed"
+	fi
 	dmesg -C
-	if ! insmod "$OUT/build_$v/src/lsv.ko" htb_run_ms="$RUN_MS" 2>"$OUT/insmod.err"; then
-		echo "   insmod failed for $v/$c: $(cat "$OUT/insmod.err")"
+	mkdir -p "$OUT/raw/$v"
+	if ! insmod "$OUT/build_$v/src/lsv.ko" htb_run_ms="$RUN_MS" htb_cases="$CASES_CSV" 2>"$OUT/insmod.err"; then
+		echo "   insmod failed for $v: $(cat "$OUT/insmod.err")"
+		FAILED=$((FAILED + 1))
 		return 1
 	fi
-	mkdir -p "$OUT/raw/$v"
-	cat /sys/kernel/debug/kunit/*/results >"$OUT/raw/$v/${c}_r$r.txt" 2>/dev/null
+	cat /sys/kernel/debug/kunit/*/results >"$f" 2>/dev/null
 	rmmod lsv 2>/dev/null
-	if ! grep -q "threads=\|HTB memory" "$OUT/raw/$v/${c}_r$r.txt"; then
-		echo "   ERROR: no numbers for $v/$c r$r (see $OUT/raw/$v/${c}_r$r.txt and dmesg)"
-		FAILED=$((FAILED + 1))
-	fi
-	grep -q "not ok" "$OUT/raw/$v/${c}_r$r.txt" && echo "   WARNING: $v/$c r$r has failed KUnit cases"
+	for c in $CASES; do
+		if ! grep -q "HTB $c " "$f"; then
+			echo "   ERROR: no numbers of $v/$c r$r in $f"
+			FAILED=$((FAILED + 1))
+		fi
+	done
+	grep -q "not ok.*htb_" "$f" && echo "   WARNING: $v r$r has failed benchmark cases"
 	return 0
 }
 
@@ -211,10 +234,8 @@ for ((r = 1; r <= REPEATS; r++)); do
 	# (thermals, neighbours) does not favour one of them
 	for ((k = 0; k < nvar; k++)); do
 		v=${VARR[$(((k + r - 1) % nvar))]}
-		for c in $CASES; do
-			echo "[round $r/$REPEATS] $v $c"
-			run_one "$v" "$c" "$r"
-		done
+		echo "[round $r/$REPEATS] $v: $CASES_CSV"
+		run_one "$v" "$r"
 	done
 done
 
