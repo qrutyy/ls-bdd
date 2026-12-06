@@ -147,14 +147,15 @@ mem_err:
  * @main_bio - the main BIO containing the primary I/O request data.
  * @param nearest_bs - the block size in bytes closest to the current data segment.
  *
- * @return nearest_bs on successful split, -1 if memory allocation fails.
+ * @return nearest_bs on successful split, a negative errno if bio_split fails.
  */
 static s32 setup_bio_split(struct bio *clone_bio, struct bio *main_bio, s32 nearest_bs)
 {
 	struct bio *split_bio = NULL; // first half of splitted bio
 
 	split_bio = bio_split(clone_bio, nearest_bs / SECTOR_SIZE, GFP_KERNEL, bdd_pool);
-	IF_NULL_RETURN(split_bio, -1);
+	if (IS_ERR_OR_NULL(split_bio))
+		return split_bio ? PTR_ERR(split_bio) : -ENOMEM;
 
 	pr_debug("RECURSIVE READ p1: bs = %u, main to read = %u, st sec = %llu\n", split_bio->bi_iter.bi_size, main_bio->bi_iter.bi_size,
 		 split_bio->bi_iter.bi_sector);
@@ -229,7 +230,9 @@ static s32 setup_read_from_clone_segments(struct bio *main_bio, struct bio *clon
 	struct lsbdd_value_redir *next_value = NULL;
 	sector_t orig_sector = 0;
 	s32 to_read_in_clone = 0;
-	s16 status = 0;
+	u32 bs = 0;
+	sector_t rs = 0;
+	s32 status = 0;
 
 	orig_sector = main_bio->bi_iter.bi_sector;
 	curr_value = ds_lookup(redir_mng->sel_ds, orig_sector);
@@ -252,19 +255,28 @@ static s32 setup_read_from_clone_segments(struct bio *main_bio, struct bio *clon
 		pr_debug("Found redirected sector: %llu, rs_bs = %u, main_bs = %u\n", (curr_value->redirected_sector),
 			 curr_value->block_size, main_bio->bi_iter.bi_size);
 
-		to_read_in_clone = main_bio->bi_iter.bi_size - curr_value->block_size;
-		clone_bio->bi_iter.bi_sector = curr_value->redirected_sector;
-
-		while (to_read_in_clone > 0) {
-			to_read_in_clone -= setup_bio_split(clone_bio, main_bio, curr_value->block_size);
-			next_value = ds_lookup(redir_mng->sel_ds, orig_sector + curr_value->block_size);
-			if (next_value != NULL)
-				clone_bio->bi_iter.bi_sector = next_value->redirected_sector;
-			if (unlikely(status < 0))
-				goto split_err;
+		/* One copy of the fields: the mapping may be replaced by a write meanwhile. */
+		bs = READ_ONCE(curr_value->block_size);
+		rs = READ_ONCE(curr_value->redirected_sector);
+		if (unlikely(!bs || bs % SECTOR_SIZE || bs > INT_MAX)) {
+			pr_err_ratelimited("READ: bad block size %u at sector %llu\n", bs, orig_sector);
+			return -EIO;
 		}
 
-		clone_bio->bi_iter.bi_size = (to_read_in_clone < 0) ? curr_value->block_size + to_read_in_clone : curr_value->block_size;
+		to_read_in_clone = main_bio->bi_iter.bi_size - bs;
+		clone_bio->bi_iter.bi_sector = rs;
+
+		while (to_read_in_clone > 0) {
+			status = setup_bio_split(clone_bio, main_bio, bs);
+			if (unlikely(status < 0))
+				goto split_err;
+			to_read_in_clone -= status;
+			next_value = ds_lookup(redir_mng->sel_ds, orig_sector + bs);
+			if (next_value != NULL)
+				clone_bio->bi_iter.bi_sector = READ_ONCE(next_value->redirected_sector);
+		}
+
+		clone_bio->bi_iter.bi_size = (to_read_in_clone < 0) ? bs + to_read_in_clone : bs;
 
 		pr_debug("End of read, Clone: size: %u, sector %llu, to_read = %d\n", clone_bio->bi_iter.bi_size,
 			 clone_bio->bi_iter.bi_sector, to_read_in_clone);
@@ -272,9 +284,8 @@ static s32 setup_read_from_clone_segments(struct bio *main_bio, struct bio *clon
 	return 0;
 
 split_err:
-	pr_err("Bio split went wrong\n");
-	bio_io_error(main_bio);
-	return -1;
+	pr_err("Bio split went wrong: %d\n", status);
+	return status; // the caller ends the main bio
 }
 
 /**
