@@ -3,10 +3,11 @@
 # Knobs, given on the command line (the top-level Makefile passes them on):
 #
 #   type=lf|sy        data structures: lock-free (lf) or lock based (sy)
-#   ht=dta|ebr|ebr+   lock-free hash table (only for type=lf, default dta)
+#   ht=dta|ebr|ebr+|debra   lock-free hash table (only for type=lf, default dta)
 #       dta   DtA: reclamation with recovery of stalled participants
 #       ebr   EBR, limbo lists of every participant its own
 #       ebr+  EBR, three limbo lists shared by the whole table
+#       debra DEBRA, incremental scans and per-worker limbo lists
 
 obj-m := lsv.o
 
@@ -49,8 +50,13 @@ ht-impl := $(addprefix $(ebr-dir)/, ebr.o ht_ebr.o) $(ht-dir)/ebr_global.o
 ht-tests := $(ebr-dir)/tests/suites/kunit_lsv_ebr_reg.o
 ccflags-y += -DLSV_HT_EBR_GLOBAL
 
+else ifeq ($(ht), debra)
+ht-hdr := $(ht-dir)/ht_debra.h
+ht-impl := $(addprefix $(ht-dir)/, debra.o ht_debra.o)
+ht-tests := $(ht-dir)/tests/suites/kunit_lsv_debra_reg.o
+
 else
-$(error Invalid ht specified. Use "make ht=dta", "make ht=ebr" or "make ht=ebr+")
+$(error Invalid ht specified. Use "make ht=dta", "make ht=ebr", "make ht=ebr+" or "make ht=debra")
 endif
 
 # The workers the hash table participants run on.
