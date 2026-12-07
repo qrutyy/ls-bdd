@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+
 #ifndef _LSV_HT_DEBRA_H
 #define _LSV_HT_DEBRA_H
 
@@ -6,7 +8,7 @@
 #include <linux/types.h>
 
 /**
- * definitions and api needed for hashtable with reclamation based on DEBRA
+ * Definitions needed for hashtable with reclamation based on DEBRA
  */
 
 #define LSV_HT_MIN_BUCKET_BITS 12
@@ -14,6 +16,17 @@
 
 #define LSV_HT_KEY_HEAD_SENTINEL ((u64)0)
 #define LSV_HT_KEY_TAIL_SENTINEL U64_MAX
+
+#define lsv_ht_lcas(ptr, old, new) \
+	((__typeof__(*(ptr)))cmpxchg((ptr), (old), (new)))
+
+#define lsv_ht_mark_node(x)	((struct lsv_lf_list_node *)((uintptr_t)(x) | 0x1UL))
+#define lsv_ht_has_mark(x)	(!!((uintptr_t)(x) & 0x1UL))
+#define lsv_ht_strip_mark(x)	((struct lsv_lf_list_node *)((uintptr_t)(x) & ~0x1UL))
+
+#define LSV_HT_MAX_LOOKUP_RETRIES	100
+#define LSV_HT_DEF_BUCKET_LOAD_FACTOR	10
+#define LSV_HT_DEF_FILL_THRESHOLD	80
 
 static inline bool lsv_ht_key_is_reserved(u64 key)
 {

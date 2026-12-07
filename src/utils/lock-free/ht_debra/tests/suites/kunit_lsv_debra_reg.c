@@ -4,7 +4,7 @@
  * KUnit suite of the EBR hash table (ht_ebr), for both back-ends: ht=ebr
  * (limbo lists per participant) and ht=ebr+ (limbo lists shared by the
  * table, LSV_HT_EBR_GLOBAL). Where the two must behave differently, a case
- * says what each one must do. Table operations run on lsv_wq workers, the
+ * says what each one must do. Table operations run on shard workers, the
  * participants of the table; the test thread only queues them.
  *
  * The interface itself is covered by the shared suites (ht_tests/), which run
@@ -28,8 +28,8 @@
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 
+#include "core/wq/shard_wq.h"
 #include "utils/kunit.h"
-#include "utils/wq.h"
 #include "utils/lock-free/ht_debra/ht_debra.h"
 #include "utils/lock-free/ht_debra/debra.h"
 #include "utils/lock-free/ht_debra/tests/include_static/__static_kunit_lsv_ht.h"
@@ -52,7 +52,7 @@ struct debra_test_cell {
 
 struct debra_test_ctx {
 	struct kunit *test;
-	struct lsv_wq *wq;
+	struct lsv_shard_wq *wq;
 	unsigned int worker_cnt;
 	struct lsv_ht *ht;
 
@@ -81,7 +81,7 @@ struct debra_test_job;
 typedef void (*debra_test_job_fn_t)(struct debra_test_job *job);
 
 struct debra_test_job {
-	struct lsv_wq_ctx wq_ctx;
+	struct lsv_shard_wq_work wq_ctx;
 	struct debra_test_ctx *ctx;
 	debra_test_job_fn_t fn;
 	struct completion done;
@@ -170,7 +170,7 @@ static void debra_test_cell_check(struct lsv_lf_list_node *node)
 	}
 }
 
-static void debra_test_job_run(struct lsv_wq_ctx *wq_ctx)
+static void debra_test_job_run(struct lsv_shard_wq_work *wq_ctx)
 {
 	struct debra_test_job *job = container_of(wq_ctx, struct debra_test_job, wq_ctx);
 	struct debra_test_ctx *ctx = job->ctx;
@@ -180,14 +180,14 @@ static void debra_test_job_run(struct lsv_wq_ctx *wq_ctx)
 	atomic_dec(&ctx->jobs_running);
 }
 
-static struct lsv_worker *debra_test_worker(struct debra_test_ctx *ctx, unsigned int i)
+static struct lsv_shard_wq_worker *debra_test_worker(struct debra_test_ctx *ctx, unsigned int i)
 {
-	return lsv_wq_map(ctx->wq, NULL, cpumask_nth(i, cpu_online_mask));
+	return lsv_shard_wq_map(ctx->wq, NULL, cpumask_nth(i, cpu_online_mask));
 }
 
 static unsigned int debra_test_tid(struct debra_test_ctx *ctx, unsigned int i)
 {
-	return lsv_worker_id(debra_test_worker(ctx, i));
+	return lsv_shard_wq_worker_id(debra_test_worker(ctx, i));
 }
 
 static struct debra_test_job *debra_test_job_start(struct debra_test_ctx *ctx, unsigned int worker,
@@ -202,9 +202,9 @@ static struct debra_test_job *debra_test_job_start(struct debra_test_ctx *ctx, u
 	job->cnt = cnt;
 	prandom_seed_state(&job->rnd, get_random_u64());
 	init_completion(&job->done);
-	lsv_wq_ctx_init(&job->wq_ctx, debra_test_job_run);
+	lsv_shard_wq_init_work(&job->wq_ctx, debra_test_job_run);
 	atomic_inc(&ctx->jobs_running);
-	lsv_worker_add(debra_test_worker(ctx, worker), &job->wq_ctx);
+	lsv_shard_wq_queue_work_by_id(debra_test_tid(ctx, worker), &job->wq_ctx);
 
 	return job;
 }
@@ -441,15 +441,15 @@ static void LSV_KTEST(debra_stalled_reader)(struct kunit *test)
 static void LSV_KTEST(debra_idle_participant_garbage)(struct kunit *test)
 {
 	struct debra_test_ctx *ctx = test->priv;
-	/* few enough operations for the idle participant not to advance itself */
+	/* Stay within the cell pool and below one epoch advance. */
 	long cnt;
 	u64 epoch;
 
 	debra_test_need_workers(ctx, 2);
 	debra_test_create_table(ctx, DEBRA_TEST_KEYS);
-	cnt = DEBRA_TEST_ADVANCE_FREQ / 4;
+	cnt = min_t(long, DEBRA_TEST_KEYS, DEBRA_TEST_ADVANCE_FREQ / 4);
 
-	debra_test_run(ctx, 0, debra_test_insert_fn, 1, cnt);
+	KUNIT_ASSERT_EQ(test, debra_test_run(ctx, 0, debra_test_insert_fn, 1, cnt), cnt);
 	KUNIT_ASSERT_EQ(test, debra_test_run(ctx, 0, debra_test_remove_fn, 1, cnt), cnt);
 	KUNIT_ASSERT_EQ(test, ht_debra_limbo_total(ctx->ht), cnt);
 	epoch = lsv_ht_epoch(ctx->ht);
@@ -510,7 +510,7 @@ static int debra_test_init(struct kunit *test)
 	test->priv = ctx;
 
 	/* the workers come first: a table counts only those made before it */
-	ctx->wq = lsv_wq_create(0, cpu_online_mask, "kunit-debra");
+	ctx->wq = lsv_shard_wq_create(0, cpu_online_mask, "kunit-debra");
 	if (IS_ERR(ctx->wq)) {
 		int rc = PTR_ERR(ctx->wq);
 
@@ -549,7 +549,7 @@ static void debra_test_exit(struct kunit *test)
 	lsv_ht_free(ctx->ht);
 
 	if (ctx->wq)
-		lsv_wq_destroy(ctx->wq);
+		lsv_shard_wq_destroy(ctx->wq);
 	WRITE_ONCE(g_lsv_ht_kunit_cell_check, NULL);
 	WRITE_ONCE(g_debra_test_ctx, NULL);
 

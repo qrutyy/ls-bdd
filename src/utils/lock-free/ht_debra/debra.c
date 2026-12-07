@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
 #include <linux/atomic.h>
 #include <linux/minmax.h>
 #include <linux/overflow.h>
@@ -5,74 +7,111 @@
 #include <linux/slab.h>
 #include <kunit/static_stub.h>
 
+#include "core/wq/shard_wq.h"
 #include "debra.h"
-#include "utils/wq.h"
+#include "tests/include_static/__static_kunit_lsv_ht.h"
 
 static void debra_rotate_and_reclaim(struct lsv_debra_state *debra,
 				     struct lsv_debra_local_rec *loc);
 
-void debra_leave_qstate(struct lsv_debra_state *debra, int tid)
-{
-	// get the current epoch and compare it with previous announcement
-	// if they differ then should rotate and reclaim, update own announcement
-	u64 global_epoch = atomic64_read(&debra->epoch);
-	struct lsv_debra_global_rec *worker_global_rec = debra->global + tid;
-	struct lsv_debra_local_rec *worker_local_rec = debra->limbo->rec + tid;
-	u64 worker_epoch = worker_global_rec->state;
 
-	if (global_epoch != lsv_debra_state_epoch(worker_epoch))
-	{
-		worker_local_rec->op_cnt = 0;
+static inline bool debra_local_rec_epoch_matches_global(u64 global_epoch, u64 worker_epoch)
+{
+	return global_epoch == lsv_debra_state_epoch(worker_epoch);
+}
+
+
+static inline bool debra_can_scan_next_announcement(struct lsv_debra_global_rec *next_worker, u64 global_epoch)
+{
+	u64 next_worker_epoch = READ_ONCE(next_worker->epoch);
+	return global_epoch == lsv_debra_state_epoch(next_worker_epoch) || !lsv_debra_state_active(next_worker_epoch);
+}
+
+
+static inline bool debra_can_advance_global_epoch(struct lsv_debra_local_rec *worker_rec, unsigned int threads)
+{
+	return worker_rec->next_to_check >= threads && worker_rec->next_to_check >= LSV_INCR_THRESHOLD;
+}
+
+
+/**
+ * Entering a critical region
+ */
+void lsv_debra_leave_qstate(struct lsv_debra_state *debra, int tid)
+{
+	/**
+	 * First get the current global epoch and compare it with previous announcement.
+	 * If they differ then worker should rotate it's current limbo bag and reclaim it,
+	 * after that update own announcement
+	 */
+	u64 global_epoch = atomic64_read(&debra->epoch);
+	struct lsv_debra_global_rec *worker_global_rec = &debra->global[tid];
+	struct lsv_debra_local_rec *worker_local_rec = &debra->limbo_map->rec[tid];
+	u64 worker_epoch = READ_ONCE(worker_global_rec->epoch);
+
+	/**
+	 * Memory barrier for scanner side
+	 */
+	smp_mb();
+
+	if (!debra_local_rec_epoch_matches_global(global_epoch, worker_epoch)) {
+		worker_local_rec->operations_since_check = 0;
 		worker_local_rec->next_to_check = 0;
 		debra_rotate_and_reclaim(debra, worker_local_rec);
 	}
 
-	// incremental scan of all other announcements --- if all of them are quiescent
-	// or have already observed this epoch can try to advance
+	/**
+	 * Incrementally scan all other announcements.
+	 * If all of them are either quiescent or equal to current epoch,
+	 * can try to advance global epoch.
+	 */
+	if (++worker_local_rec->operations_since_check >= LSV_CHECKS_THRESHOLD) {
+		worker_local_rec->operations_since_check = 0;
+		int next_inc_worker = worker_local_rec->next_to_check % debra->nr_threads;
 
-	if (++worker_local_rec->op_cnt >= LSV_CHECKS_THRESHOLD)
-	{
-		worker_local_rec->op_cnt = 0;
-		int other = worker_local_rec->next_to_check % debra->nr_threads;
-		u64 other_epoch = debra->global[other].state;
-		if ((global_epoch == lsv_debra_state_epoch(other_epoch)) || !lsv_debra_state_active(other_epoch))
-		{
-			++worker_local_rec->next_to_check;
-			if (worker_local_rec->next_to_check >= debra->nr_threads && worker_local_rec->next_to_check >= LSV_INCR_THRESHOLD)
+		if (debra_can_scan_next_announcement(&debra->global[next_inc_worker], global_epoch)) {
+			worker_local_rec->next_to_check++;
+			if (debra_can_advance_global_epoch(worker_local_rec, debra->nr_threads))
 				ATOMIC_LCAS(&debra->epoch, global_epoch, global_epoch + 1);
 		}
 	}
 
-	// need a full barrier after announcement to fix the global epoch before grabbing any pointers
-	debra->global[tid].state = lsv_debra_state_make(global_epoch);
+	WRITE_ONCE(debra->global[tid].epoch, lsv_debra_state_make(global_epoch));
+
+	/**
+	 * Need a full barrier after announcement to fix the global epoch before grabbing any pointers.
+	 */
 	smp_mb();
 }
 
 
-void debra_enter_qstate(struct lsv_debra_state *debra, int tid)
+/**
+ * Leaving critical region
+ */
+void lsv_debra_enter_qstate(struct lsv_debra_state *debra, int tid)
 {
-	struct lsv_debra_global_rec *worker_global_rec = debra->global + tid;
-	smp_store_release(&worker_global_rec->state, lsv_debra_state_epoch(worker_global_rec->state) << 1);
+	struct lsv_debra_global_rec *worker_global_rec = &debra->global[tid];
+
+	/**
+	 * Barrier to announce worker quiescent and leave critical region
+	 */
+	smp_store_release(&worker_global_rec->epoch, lsv_debra_state_epoch(READ_ONCE(worker_global_rec->epoch)) << 1);
 }
 
 
-void debra_retire(struct lsv_debra_state *debra, int tid, struct lsv_lf_list_node *node)
+static void debra_retire(struct lsv_debra_state *debra, int tid, struct lsv_lf_list_node *node)
 {
-	// get proper local limbo rec
-	struct lsv_debra_local_rec *loc = debra->limbo->rec + tid;
-	struct lsv_debra_limbo *limbo = loc->limbo + loc->cur;
+	struct lsv_debra_local_rec *loc = &debra->limbo_map->rec[tid];
+	struct lsv_debra_limbo *limbo = &loc->limbo[loc->cur_bag_nr];
 
-	// add to this bag a node which is about to be retired
 	node->removed_link = limbo->head;
 	limbo->head = node;
 	limbo->cnt++;
-	loc->retire_cnt++;
-
-	// call free if limbo is filled
+	loc->cells_retired++;
 }
 
 
-u32 debra_free_limbo(struct lsv_debra_state *debra, struct lsv_lf_list_node *node)
+static void debra_free_limbo(struct lsv_debra_state *debra, struct lsv_lf_list_node *node)
 {
 	struct lsv_lf_list_node *next;
 	u32 freed = 0;
@@ -82,8 +121,6 @@ u32 debra_free_limbo(struct lsv_debra_state *debra, struct lsv_lf_list_node *nod
 		debra->ops->node_dealloc(node, debra->ctx);
 		freed++;
 	}
-
-	return freed;
 }
 
 
@@ -92,11 +129,11 @@ static void debra_rotate_and_reclaim(struct lsv_debra_state *debra, struct lsv_d
 	struct lsv_debra_limbo *limbo;
 	u32 freed;
 
-	loc->cur = (loc->cur + 1) % 3;
-	limbo = loc->limbo + loc->cur;
+	loc->cur_bag_nr = (loc->cur_bag_nr + 1) % 3;
+	limbo = loc->limbo + loc->cur_bag_nr;
 
 	freed = limbo->cnt;
-	loc->retire_cnt -= freed;
+	loc->cells_retired -= freed;
 
 	debra_free_limbo(debra, limbo->head);
 	limbo->head = NULL;
@@ -104,7 +141,7 @@ static void debra_rotate_and_reclaim(struct lsv_debra_state *debra, struct lsv_d
 }
 
 
-void debra_retire_span(struct lsv_debra_state *debra, int tid,
+void lsv_debra_retire_range(struct lsv_debra_state *debra, int tid,
 		       struct lsv_lf_list_node *first, struct lsv_lf_list_node *last)
 {
 	struct lsv_lf_list_node *node;
@@ -117,7 +154,7 @@ void debra_retire_span(struct lsv_debra_state *debra, int tid,
 }
 
 
-int debra_limbo_alloc(struct lsv_debra_state *debra)
+static int debra_limbo_alloc(struct lsv_debra_state *debra)
 {
 	struct lsv_debra_limbo_state *limbo;
 
@@ -125,15 +162,14 @@ int debra_limbo_alloc(struct lsv_debra_state *debra)
 	if (!limbo)
 		return -ENOMEM;
 
-	limbo->debra = debra;
-	debra->limbo = limbo;
+	debra->limbo_map = limbo;
 	return 0;
 }
 
 
-void debra_limbo_destroy(struct lsv_debra_state *debra)
+static void debra_limbo_destroy(struct lsv_debra_state *debra)
 {
-	struct lsv_debra_limbo_state *limbo = debra->limbo;
+	struct lsv_debra_limbo_state *limbo = debra->limbo_map;
 	unsigned int i, j;
 
 	for (i = 0; i < debra->nr_threads; i++)
@@ -141,17 +177,17 @@ void debra_limbo_destroy(struct lsv_debra_state *debra)
 			debra_free_limbo(debra, limbo->rec[i].limbo[j].head);
 
 	kvfree(limbo);
-	debra->limbo = NULL;
+	debra->limbo_map = NULL;
 }
 
 
-size_t debra_limbo_mem_usage(const struct lsv_debra_state *debra)
+static size_t debra_limbo_mem_usage(const struct lsv_debra_state *debra)
 {
-	return struct_size(debra->limbo, rec, debra->nr_threads);
+	return struct_size(debra->limbo_map, rec, debra->nr_threads);
 }
 
 
-struct lsv_debra_state *debra_alloc(struct lsv_ht *ht)
+struct lsv_debra_state *lsv_debra_alloc(struct lsv_ht *ht)
 {
 	struct lsv_debra_state *debra;
 
@@ -159,7 +195,7 @@ struct lsv_debra_state *debra_alloc(struct lsv_ht *ht)
 	if (!debra)
 		return NULL;
 
-	debra->nr_threads = max_t(unsigned int, lsv_worker_id_limit(), 1);
+	debra->nr_threads = max_t(unsigned int, lsv_shard_wq_worker_id_limit(), 1);
 	debra->ht = ht;
 	debra->ops = ht->ops;
 	debra->ctx = ht->ctx;
@@ -180,7 +216,7 @@ err_free:
 }
 
 
-void debra_destroy(struct lsv_debra_state *debra)
+void lsv_debra_destroy(struct lsv_debra_state *debra)
 {
 	debra_limbo_destroy(debra);
 	kvfree(debra->global);
@@ -188,15 +224,15 @@ void debra_destroy(struct lsv_debra_state *debra)
 }
 
 
-int debra_tid(const struct lsv_ht *ht)
+int lsv_debra_tid(const struct lsv_ht *ht)
 {
-	struct lsv_worker *worker = lsv_wq_current_worker();
+	struct lsv_shard_wq_worker *worker = lsv_shard_wq_current_worker();
 	unsigned int id;
 
 	if (WARN_ON_ONCE(!worker))
 		return -1;
 
-	id = lsv_worker_id(worker);
+	id = lsv_shard_wq_worker_id(worker);
 	if (unlikely(id >= ht->debra->nr_threads)) {
 		pr_warn_ratelimited("lsv_ht: worker %u is not a participant of a table sized for %u\n",
 				    id, ht->debra->nr_threads);
@@ -207,13 +243,13 @@ int debra_tid(const struct lsv_ht *ht)
 }
 
 
-u64 debra_epoch(const struct lsv_debra_state *debra)
+u64 lsv_debra_epoch(const struct lsv_debra_state *debra)
 {
 	return atomic64_read(&debra->epoch);
 }
 
 
-size_t debra_mem_usage(const struct lsv_debra_state *debra)
+size_t lsv_debra_mem_usage(const struct lsv_debra_state *debra)
 {
 	return sizeof(*debra) + debra->nr_threads * sizeof(*debra->global) +
 	       debra_limbo_mem_usage(debra);
@@ -233,12 +269,12 @@ void ht_kunit_cell_reached(struct lsv_lf_list_node *cell)
 
 bool ht_debra_is_active(const struct lsv_ht *ht, unsigned int tid)
 {
-	return lsv_debra_state_active(READ_ONCE(ht->debra->global[tid].state));
+	return lsv_debra_state_active(READ_ONCE(ht->debra->global[tid].epoch));
 }
 
 u32 ht_debra_limbo_cnt(const struct lsv_ht *ht, unsigned int tid)
 {
-	return READ_ONCE(ht->debra->limbo->rec[tid].retire_cnt);
+	return READ_ONCE(ht->debra->limbo_map->rec[tid].cells_retired);
 }
 
 u32 ht_debra_limbo_total(const struct lsv_ht *ht)

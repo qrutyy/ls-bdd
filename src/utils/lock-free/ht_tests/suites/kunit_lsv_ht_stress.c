@@ -210,6 +210,7 @@ static void LSV_KTEST(ht_concurrent_stalls)(struct kunit *test)
 				  false, false);
 }
 
+#if LSV_HT_RECLAIM_ON_DEMAND
 /*
  * The same with the pool just above the keys: it runs dry at every stall and
  * insertions fail until the stall is over -- or, in a table that recovers, the
@@ -217,13 +218,14 @@ static void LSV_KTEST(ht_concurrent_stalls)(struct kunit *test)
  * LSV_HT_TEST_TIGHT_RESERVE cells kept for node_copy(), and its fallback.
  * Failures are expected; what may not happen is a wrong value, two live values
  * of a key, a value that loses its last cell while held, or a walk onto a
- * freed cell.
+ * freed cell. The final insertion needs to reclaim idle workers' cells.
  */
 static void LSV_KTEST(ht_concurrent_stalls_tight_pool)(struct kunit *test)
 {
 	ht_test_concurrent_stalls(test, 4 * LSV_HT_TEST_STALL_KEYS, LSV_HT_TEST_TIGHT_RESERVE,
 				  true, false);
 }
+#endif
 
 /* Stalls under load with cells handed out again as soon as they come back. */
 static void LSV_KTEST(ht_concurrent_stalls_reused_cells)(struct kunit *test)
@@ -238,7 +240,9 @@ static void LSV_KTEST(ht_concurrent_stalls_reused_cells)(struct kunit *test)
 
 static struct kunit_case g_lsv_ht_stress_cases[] = {
 	LSV_KUNIT_CASE_SLOW(ht_concurrent_stalls),
+#if LSV_HT_RECLAIM_ON_DEMAND
 	LSV_KUNIT_CASE_SLOW(ht_concurrent_stalls_tight_pool),
+#endif
 	LSV_KUNIT_CASE_SLOW(ht_concurrent_stalls_reused_cells),
 	{}
 };

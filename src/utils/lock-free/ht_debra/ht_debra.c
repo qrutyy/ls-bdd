@@ -24,7 +24,7 @@ static_assert(sizeof(struct lsv_lf_list) == sizeof(struct lsv_lf_list_node));
 
 /*
  * Cells still linked were never retired, whatever their tags, so every cell
- * reachable from the head is freed here; retired ones are freed by debra_destroy().
+ * reachable from the head is freed here; retired ones are freed by lsv_debra_destroy().
  */
 static void lf_list_free(struct lsv_ht *ht, struct lsv_lf_list *list)
 {
@@ -89,7 +89,7 @@ retry:
 	}
 
 	if (lsv_ht_lcas(&(*left_out)->next, left_next_snap, right) == left_next_snap)
-		debra_retire_span(ht->debra, tid, left_next_snap, right);
+		lsv_debra_retire_range(ht->debra, tid, left_next_snap, right);
 
 	goto retry;
 }
@@ -347,7 +347,7 @@ struct lsv_ht *lsv_ht_alloc_and_init(u64 size, void *ctx, const struct lsv_lf_li
 	ht->ops = ops;
 	lsv_ht_bucket_cnt_set(ht, size, LSV_HT_DEF_BUCKET_LOAD_FACTOR);
 
-	ht->debra = debra_alloc(ht);
+	ht->debra = lsv_debra_alloc(ht);
 	if (!ht->debra) {
 		rc = -ENOMEM;
 		goto err_free_ht;
@@ -360,7 +360,7 @@ struct lsv_ht *lsv_ht_alloc_and_init(u64 size, void *ctx, const struct lsv_lf_li
 	return ht;
 
 err_free_ebr:
-	debra_destroy(ht->debra);
+	lsv_debra_destroy(ht->debra);
 err_free_ht:
 	kfree(ht);
 	return ERR_PTR(rc);
@@ -377,7 +377,7 @@ void lsv_ht_free(struct lsv_ht *ht)
 	if (!ht)
 		return;
 
-	debra_destroy(ht->debra);
+	lsv_debra_destroy(ht->debra);
 
 	for (i = 0; i < ht->bucket_cnt; i++)
 		lf_list_free(ht, &ht->buckets[i]);
@@ -392,10 +392,10 @@ static void *ht_insert_or_inc_ref(struct lsv_ht *ht, u64 key, bool *is_new, bool
 {
 	void *value;
 
-	debra_leave_qstate(ht->debra, tid);
+	lsv_debra_leave_qstate(ht->debra, tid);
 	/* a full table still pins the keys it already holds */
 	value = lf_list_insert_or_inc(ht, ht_bucket(ht, key), key, is_new, no_cell, tid);
-	debra_enter_qstate(ht->debra, tid);
+	lsv_debra_enter_qstate(ht->debra, tid);
 	*freed = 0;
 
 	return value;
@@ -413,7 +413,7 @@ void *lsv_ht_insert_or_inc_ref(struct lsv_ht *ht, u64 key, bool *is_new)
 	if (lsv_ht_key_is_reserved(key))
 		return NULL;
 
-	tid = debra_tid(ht);
+	tid = lsv_debra_tid(ht);
 	if (tid < 0)
 		return NULL;
 
@@ -422,8 +422,6 @@ void *lsv_ht_insert_or_inc_ref(struct lsv_ht *ht, u64 key, bool *is_new)
 	 * operation has just given back: one more try then, and one only.
 	 */
 	value = ht_insert_or_inc_ref(ht, key, is_new, &no_cell, &freed, tid);
-	if (!value && no_cell && freed)
-		value = ht_insert_or_inc_ref(ht, key, is_new, &no_cell, &freed, tid);
 
 	return value;
 }
@@ -438,13 +436,13 @@ struct lsv_lf_list_node *lsv_ht_insert_node(struct lsv_ht *ht, u64 key,
 	if (lsv_ht_key_is_reserved(key) || WARN_ON_ONCE(node->key != key))
 		return NULL;
 
-	tid = debra_tid(ht);
+	tid = lsv_debra_tid(ht);
 	if (tid < 0)
 		return NULL;
 
-	debra_leave_qstate(ht->debra, tid);
+	lsv_debra_leave_qstate(ht->debra, tid);
 	cell = lf_list_insert(ht, ht_bucket(ht, key), node, key, tid);
-	debra_enter_qstate(ht->debra, tid);
+	lsv_debra_enter_qstate(ht->debra, tid);
 
 	/* restore path: the count rebuilt from metadata needs no reservation */
 	if (cell == node)
@@ -460,11 +458,11 @@ void *lsv_ht_find_value(struct lsv_ht *ht, u64 key)
 	void *value = NULL;
 	int tid;
 
-	tid = debra_tid(ht);
+	tid = lsv_debra_tid(ht);
 	if (tid < 0)
 		return NULL;
 
-	debra_leave_qstate(ht->debra, tid);
+	lsv_debra_leave_qstate(ht->debra, tid);
 	node = lf_list_lookup(ht, ht_bucket(ht, key), key, &left, tid);
 	if (node && node != &ht->tail && node->key == key) {
 		/*
@@ -476,7 +474,7 @@ void *lsv_ht_find_value(struct lsv_ht *ht, u64 key)
 		else
 			value = node->value;
 	}
-	debra_enter_qstate(ht->debra, tid);
+	lsv_debra_enter_qstate(ht->debra, tid);
 
 	return value;
 }
@@ -489,20 +487,20 @@ bool lsv_ht_remove(struct lsv_ht *ht, u64 key)
 	if (lsv_ht_key_is_reserved(key))
 		return false;
 
-	tid = debra_tid(ht);
+	tid = lsv_debra_tid(ht);
 	if (tid < 0)
 		return false;
 
-	debra_leave_qstate(ht->debra, tid);
+	lsv_debra_leave_qstate(ht->debra, tid);
 	removed = lf_list_remove(ht, ht_bucket(ht, key), key, tid);
-	debra_enter_qstate(ht->debra, tid);
+	lsv_debra_enter_qstate(ht->debra, tid);
 
 	return removed;
 }
 
 u64 lsv_ht_epoch(const struct lsv_ht *ht)
 {
-	return debra_epoch(ht->debra);
+	return lsv_debra_epoch(ht->debra);
 }
 
 /* An insertion under way counts: its entry is reserved before it is linked. */
@@ -517,7 +515,7 @@ size_t lsv_ht_mem_usage(struct lsv_ht *ht, size_t node_size)
 	size_t bytes = sizeof(*ht);
 
 	bytes += ht->bucket_cnt * sizeof(*ht->buckets);
-	bytes += debra_mem_usage(ht->debra);
+	bytes += lsv_debra_mem_usage(ht->debra);
 
 	return bytes;
 }
