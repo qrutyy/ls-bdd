@@ -1,4 +1,4 @@
-# Figs. 6-7 of the paper: 99th percentile of the total latency of every operation without contention (1 source, queue depth 1) and in the optimal configuration (8 sources, queue depth 32), without a warm-up, as in table 1.
+# Measured, but not in the final text of the paper: 99th percentile of the total latency of every operation without contention (1 source, queue depth 1) and in the optimal configuration (8 sources, queue depth 32), without a warm-up, as in table 1.
 #
 # One description for every build of the module: pass the build with tags,
 #   python3 -m lsvtest run experiments/paper_lat.toml --tag mode=lf

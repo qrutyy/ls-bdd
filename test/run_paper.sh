@@ -6,7 +6,9 @@
 #   sudo ./run_paper.sh --dry-run  # print what would be run
 #
 # Builds: lf (lock-free) and bl (blocking, a spinlock per bucket).
-# Experiments: paper_scaling (figs. 3-4), paper_ops (fig. 5), paper_lat (figs. 6-7).
+# Experiments: paper_scaling (the choice of 8 sources and queue depth 32), paper_ops (fig. 3),
+# paper_lat (not in the final text of the paper). null_blk and the number of buckets (figs. 4-6)
+# are separate: paper_ops_nullblk.toml and paper_buckets_nullblk.toml, see their headers.
 #
 # The measurement goes in rounds: a round is one repeat of every point of the three
 # experiments, the builds taking turns within it, so a drift of the machine (a warm

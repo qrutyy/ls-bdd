@@ -25,7 +25,7 @@ static bool hash_ll_init(struct hashtable *ht, struct kmem_cache *lsbdd_node_cac
 		if (!ht->head[i]) {
 			pr_err("Failed to create list for bucket %lu\n", i);
 			kfree(ht->last_el);
-			kfree(ht);
+			kvfree(ht);
 			return false;
 		}
 	}
@@ -37,7 +37,7 @@ struct hashtable *hashtable_init(struct kmem_cache *lsbdd_node_cache)
 	BUG_ON(!lsbdd_node_cache);
 	struct hashtable *hash_table = NULL;
 
-	hash_table = kzalloc(sizeof(struct hashtable), GFP_KERNEL);
+	hash_table = kvzalloc(sizeof(struct hashtable), GFP_KERNEL);
 	if (!hash_table)
 		return NULL;
 
@@ -46,7 +46,7 @@ struct hashtable *hashtable_init(struct kmem_cache *lsbdd_node_cache)
 
 	if (!hash_ll_init(hash_table, lsbdd_node_cache)) {
 		pr_err("Hashtable: Failed to initialize buckets.\n");
-		kfree(hash_table);
+		kvfree(hash_table);
 		return NULL;
 	}
 	pr_info("LockFree Hashtable backend initialized with %d buckets.\n", BUCKET_COUNT);
@@ -103,7 +103,7 @@ void hashtable_free(struct hashtable *ht, struct kmem_cache *lsbdd_node_cache, s
 		}
 	}
 
-	kfree(ht);
+	kvfree(ht);
 	pr_info("Hashtable freed.\n");
 }
 

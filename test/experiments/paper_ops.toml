@@ -1,4 +1,5 @@
-# Fig. 5 of the paper: IOPS of every operation in the optimal configuration (8 sources, queue depth 32).
+# Fig. 3 of the paper: IOPS of every operation on the NVMe drive in the optimal configuration (8 sources, queue depth 32).
+# The same points on null_blk (Fig. 4) are in paper_ops_nullblk.toml.
 #
 # One description for every build of the module: pass the build with tags,
 #   python3 -m lsvtest run experiments/paper_ops.toml --tag mode=lf

@@ -1,4 +1,5 @@
-# Figs. 3-4 of the paper: IOPS of sequential and random reads against the number of request sources and the queue depth.
+# Table 1 of the paper: IOPS of sequential and random reads against the number of request sources and the queue depth.
+# It is how the optimal configuration (8 sources, queue depth 32) of the other experiments was chosen.
 #
 # One description for every build of the module: pass the build with tags,
 #   python3 -m lsvtest run experiments/paper_scaling.toml --tag mode=lf

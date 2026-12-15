@@ -1,0 +1,57 @@
+# Fig. 4 of the paper: IOPS of every operation on null_blk, a device that does not limit the speed
+# (8 sources, queue depth 32).
+#
+# The same points as paper_ops.toml, against null_blk instead of the NVMe drive.
+# The device is loaded by hand, with a queue per core, so that the driver is the only
+# limit of the measurement (4 TiB, the work area is 192 GiB as on the NVMe drive):
+#
+#   modprobe -r null_blk
+#   modprobe null_blk nr_devices=1 gb=4096 bs=4096 queue_mode=2 irqmode=0 submit_queues=$(nproc)
+#
+# One description for every build of the module: pass the build with tags,
+#   python3 -m lsvtest run experiments/paper_ops_nullblk.toml --tag mode=lf
+#   python3 -m lsvtest run experiments/paper_ops_nullblk.toml --tag mode=sy
+#
+# The number of buckets of the hash table is 2^18 here (HT_MAP_BITS, the default); the
+# other numbers are in paper_buckets_nullblk.toml.
+#
+# Repeats: 20 here, like in paper_ops.toml. The figure of the paper was made of 3 rounds
+# (--repeats 1, three times, the builds taking turns), not of 20.
+name = "paper_ops_nullblk"
+
+[device]
+backing = "/dev/nullb0"
+
+[matrix]
+ds = ["sl", "ht"]
+rw = ["rw:0", "rw:65", "rw:100", "randrw:0", "randrw:65", "randrw:100"]
+bs = ["8k"]
+concurrency = [[8, 32]]
+
+[fio]
+ioengine = "io_uring"
+runtime = 60
+# the first CPU of the NUMA node of the machine (lscpu)
+cpu_base = 0
+
+[fio.extra]
+ramp_time = 10
+registerfiles = 1
+fixedbufs = 1
+hipri = 0
+prio = 0
+norandommap = 0
+cpus_allowed_policy = "shared"
+cpus_allowed = "{cpu_base}-{last_cpu}"
+offset = "16k"
+
+[run]
+repeats = 20
+baseline = false
+precondition = "auto"
+# 192 GiB of 4 TiB: about 23.5 million keys with 8k blocks
+region = 0.0437
+
+[tags]
+mode = "lf"
+paper = "ISP RAS 2026"

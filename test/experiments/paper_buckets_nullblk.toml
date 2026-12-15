@@ -1,0 +1,63 @@
+# Figs. 5-6 of the paper: IOPS of the hash table against the number of its buckets, on null_blk.
+# The skip list does not depend on the number of buckets, so only the hash table is measured;
+# the skip list of Figs. 4 and 6 is the one of paper_ops_nullblk.toml.
+#
+# The number of buckets is fixed when the module is built (HT_MAP_BITS), so one description
+# serves every size: build the module for the size, then run it.
+#
+#   # 2^22, 2^23 or 2^24 buckets (2^18 is the default), in both headers:
+#   sed -i 's/#define HT_MAP_BITS 18/#define HT_MAP_BITS 24/' src/utils/sync/hashtable.h src/utils/lock-free/hashtable.h
+#   make -C $KDIR M=$PWD/src type=lf clean && make -C src type=lf modules && cp src/lsbdd.ko build/lsbdd-lf.ko
+#   make -C $KDIR M=$PWD/src type=sy clean && make -C src type=sy modules && cp src/lsbdd.ko build/lsbdd-bl.ko
+#   (restore the headers with git checkout after the run)
+#
+#   python3 -m lsvtest run experiments/paper_buckets_nullblk.toml --ko build/lsbdd-lf.ko --tag mode=lf
+#   python3 -m lsvtest run experiments/paper_buckets_nullblk.toml --ko build/lsbdd-bl.ko --tag mode=sy
+#
+# null_blk is loaded as in paper_ops_nullblk.toml.
+#
+# The lock-free hash table needs a head array larger than 4 MiB at 2^22 buckets and more;
+# it is allocated with kvzalloc since this version (kzalloc failed with -ENOMEM).
+#
+# Points of the paper: random write and random read (randrw:0, randrw:100) at 2^18, 2^22, 2^23
+# and 2^24 buckets (Fig. 5); all six operations at 2^24 (Fig. 6). The description has all six,
+# the first two are the ones of Fig. 5.
+#
+# Repeats: 20 here. The paper used 3 rounds at 2^18, one run at 2^22 and 2^23, and 4 rounds at
+# 2^24 (--repeats 1, repeated, the builds taking turns).
+name = "paper_buckets_nullblk"
+
+[device]
+backing = "/dev/nullb0"
+
+[matrix]
+ds = ["ht"]
+rw = ["randrw:0", "randrw:100", "rw:0", "rw:65", "rw:100", "randrw:65"]
+bs = ["8k"]
+concurrency = [[8, 32]]
+
+[fio]
+ioengine = "io_uring"
+runtime = 60
+cpu_base = 0
+
+[fio.extra]
+ramp_time = 10
+registerfiles = 1
+fixedbufs = 1
+hipri = 0
+prio = 0
+norandommap = 0
+cpus_allowed_policy = "shared"
+cpus_allowed = "{cpu_base}-{last_cpu}"
+offset = "16k"
+
+[run]
+repeats = 20
+baseline = false
+precondition = "auto"
+region = 0.0437
+
+[tags]
+mode = "lf"
+paper = "ISP RAS 2026"
