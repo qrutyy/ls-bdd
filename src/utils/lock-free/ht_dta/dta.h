@@ -85,18 +85,9 @@
  * Tags in lsv_lf_list_node::next: 0x1 marks the cell deleted (Harris), 0x2
  * marks it frozen ([DtA] 4.2). Both must be stripped before dereferencing.
  */
-#define lsv_ht_lcas(ptr, old, new) \
-	((__typeof__(*(ptr)))cmpxchg((ptr), (old), (new)))
-
-#define lsv_ht_mark_node(x)	((struct lsv_lf_list_node *)((uintptr_t)(x) | 0x1UL))
-#define lsv_ht_has_mark(x)	(!!((uintptr_t)(x) & 0x1UL))
 #define lsv_ht_freeze_node(x)	((struct lsv_lf_list_node *)((uintptr_t)(x) | 0x2UL))
 #define lsv_ht_is_frozen(x)	(!!((uintptr_t)(x) & 0x2UL))
 #define lsv_ht_strip_all(x)	((struct lsv_lf_list_node *)((uintptr_t)(x) & ~0x3UL))
-
-#define LSV_HT_MAX_LOOKUP_RETRIES	100
-#define LSV_HT_DEF_BUCKET_LOAD_FACTOR	10
-#define LSV_HT_DEF_FILL_THRESHOLD	80
 
 #define LSV_DTA_REC_ALIGN 64
 
