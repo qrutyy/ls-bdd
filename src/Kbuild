@@ -3,7 +3,7 @@
 # Knobs, given on the command line (the top-level Makefile passes them on):
 #
 #   type=lf|sy        data structures: lock-free (lf) or lock based (sy)
-#   ht=dta|ebr|ebr+|debra   lock-free hash table (only for type=lf, default dta)
+#   ht=dta|ebr|ebr+|debra|debra_pool  lock-free hash table (only for type=lf, default dta)
 #       dta   DtA: reclamation with recovery of stalled participants
 #       ebr   EBR, limbo lists of every participant its own
 #       ebr+  EBR, three limbo lists shared by the whole table
@@ -55,19 +55,31 @@ ht-hdr := $(ht-dir)/ht_debra.h
 ht-impl := $(addprefix $(ht-dir)/, debra.o ht_debra.o)
 ht-tests := $(ht-dir)/tests/suites/kunit_lsv_debra_reg.o
 
+else ifeq ($(ht), debra_pool)
+ht-dir := utils/lock-free/ht_debra
+ht-hdr := $(ht-dir)/ht_debra_pool.h
+ht-impl := $(addprefix $(ht-dir)/, debra_object_pool.o ht_debra_pool.o)
+ht-tests := $(ht-dir)/tests/suites/kunit_lsv_debra_pool_reg.o
+ccflags-y += -DLSV_HT_DEBRA_POOL
+
 else
-$(error Invalid ht specified. Use "make ht=dta", "make ht=ebr", "make ht=ebr+" or "make ht=debra")
+$(error Invalid ht specified. Use ht=dta, ebr, ebr+, debra or debra_pool)
 endif
 
 # The workers the hash table participants run on.
 lsv-wq := $(addprefix core/wq/, shard_wq.o pool_wq.o wq.o)
 
 # The suites every implementation runs, compiled against the one picked
-# through its tests/ht_impl_test.h, and the cases of its own mechanism.
-lsv-ht-tests := utils/lock-free/ht_tests/lsv_kunit_ht.o
+# through its tests/ht_impl_test.h, and the cases of its own mechanism. The
+# block-bag pool runs only its own cases: the shared suites track cells through
+# node_alloc()/node_dealloc(), which the pool replaces with block recycling.
+lsv-ht-tests := $(ht-tests)
+ifneq ($(ht), debra_pool)
+lsv-ht-tests += utils/lock-free/ht_tests/lsv_kunit_ht.o
 lsv-ht-tests += $(addprefix utils/lock-free/ht_tests/suites/, \
 		kunit_lsv_ht_reg.o kunit_lsv_ht_stress.o kunit_lsv_ht_perf.o)
-lsv-ht-tests += $(ht-dir)/tests/ht_impl_test.o $(ht-tests)
+lsv-ht-tests += $(ht-dir)/tests/ht_impl_test.o
+endif
 
 # ---------------------------------------------------------------------------
 # Data structures (type=)
