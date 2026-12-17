@@ -1,18 +1,18 @@
 # Not in the paper: does the IOPS on null_blk grow above 8 request sources?
 # The configuration of the paper (8 sources, queue depth 32) was chosen on the NVMe drive
 # (paper_scaling.toml); null_blk does not limit the speed, so its maximum may be elsewhere.
-# This description measures the next two points of the scaling of paper_scaling.toml,
-# 16 and 32 sources (queue depth 4 per source: 64 and 128), with the same operations
-# and structures as Figs. 4 and 6 (paper_ops_nullblk.toml).
+# This description measures the points 8, 16 and 32 sources of the scaling of
+# paper_scaling.toml (queue depth 4 per source: 32, 64 and 128) in one session, with the
+# structures of Figs. 4 and 6 (paper_ops_nullblk.toml) and the random operations only
+# (random write and random read), the ones that differ most between the structures.
 #
 # The number of buckets of the hash table is fixed when the module is built (HT_MAP_BITS).
 # Fig. 6 is 2^24, so build for it, as in the header of paper_buckets_nullblk.toml; the skip
-# list does not depend on it. The results of 8 sources are those of paper_ops_nullblk.toml;
-# to have them in the same session (a drift of the machine), add [8, 32] to concurrency
-# (+50% of the time).
+# list does not depend on it. 8 sources are in the same session, so that a drift of the
+# machine does not get between the points.
 #
 # null_blk is loaded as in paper_ops_nullblk.toml. One repeat of every point, builds
-# in turn (about 30 minutes per build):
+# in turn (12 points, about 15 minutes per build):
 #
 #   python3 -m lsvtest run experiments/paper_threads_nullblk.toml --ko build/lsbdd-lf.ko --out results/threads/lf --repeats 1 --tag mode=lf
 #   python3 -m lsvtest run experiments/paper_threads_nullblk.toml --ko build/lsbdd-bl.ko --out results/threads/bl --repeats 1 --tag mode=sy
@@ -26,10 +26,10 @@ backing = "/dev/nullb0"
 
 [matrix]
 ds = ["sl", "ht"]
-rw = ["rw:0", "rw:65", "rw:100", "randrw:0", "randrw:65", "randrw:100"]
+rw = ["randrw:0", "randrw:100"]
 bs = ["8k"]
 # [numjobs, iodepth]
-concurrency = [[16, 64], [32, 128]]
+concurrency = [[8, 32], [16, 64], [32, 128]]
 
 [fio]
 ioengine = "io_uring"
