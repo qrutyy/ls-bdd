@@ -67,18 +67,6 @@
 #define lsv_ebr_state_active(s)	(!!((s) & LSV_EBR_ACTIVE))
 #define lsv_ebr_state_make(e)	(((u64)(e) << 1) | LSV_EBR_ACTIVE)
 
-/* Tag in lsv_lf_list_node::next: 0x1 marks the cell deleted (Harris). */
-#define lsv_ht_lcas(ptr, old, new) \
-	((__typeof__(*(ptr)))cmpxchg((ptr), (old), (new)))
-
-#define lsv_ht_mark_node(x)	((struct lsv_lf_list_node *)((uintptr_t)(x) | 0x1UL))
-#define lsv_ht_has_mark(x)	(!!((uintptr_t)(x) & 0x1UL))
-#define lsv_ht_strip_mark(x)	((struct lsv_lf_list_node *)((uintptr_t)(x) & ~0x1UL))
-
-#define LSV_HT_MAX_LOOKUP_RETRIES	100
-#define LSV_HT_DEF_BUCKET_LOAD_FACTOR	10
-#define LSV_HT_DEF_FILL_THRESHOLD	80
-
 /*
  * Per-participant record that every participant reads when it tries to
  * advance the epoch, and that only its owner writes. A record takes a cache
