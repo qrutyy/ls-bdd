@@ -56,11 +56,11 @@ static int ds_init_type(struct lsv_ds *ds, char *sel_ds)
 
 static int lsv_btree_init(struct lsv_ds *ds)
 {
-	struct btree *btree_map = NULL;
+	struct kcds_btree *btree_map = NULL;
 	struct btree_head *root = NULL;
 	int rc = 0;
 
-	btree_map = kzalloc(sizeof(struct btree), GFP_KERNEL);
+	btree_map = kzalloc(sizeof(struct kcds_btree), GFP_KERNEL);
 	if (!btree_map)
 		goto mem_err;
 
@@ -86,17 +86,17 @@ mem_err:
 
 static int lsv_skiplist_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng)
 {
-	struct skiplist *skiplist = NULL;
+	struct kcds_skiplist *skiplist = NULL;
 
 	/* Node caches are shared by every device, so create them only once. */
 	if (!cache_mng->sl_cache)
 		cache_mng->sl_cache = kmem_cache_create(
-			"lsv_skiplist_cache", sizeof(struct skiplist_node) + 24 * sizeof(struct skiplist_node *), 0,
+			"lsv_skiplist_cache", sizeof(struct kcds_skiplist_node) + 24 * sizeof(struct kcds_skiplist_node *), 0,
 			SLAB_HWCACHE_ALIGN, NULL);
 	if (!cache_mng->sl_cache)
 		return -ENOMEM;
 
-	skiplist = skiplist_init(cache_mng->sl_cache);
+	skiplist = kcds_skiplist_init(cache_mng->sl_cache);
 	if (!skiplist)
 		return -ENOMEM;
 
@@ -108,14 +108,14 @@ static int lsv_skiplist_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng)
 
 #ifdef LF_MODE
 /*
- * The DtA table links cells of its own, struct kcds_lf_list_node, from
+ * The DtA table links cells of its own, struct kcds_ht_cell, from
  * |ht_cache|. A cell carries a value and owns none of it: node_dealloc() gives
  * back the cell alone. Values are not refcounted here, so none of the value
  * ops is set.
  */
 
 /* Only kcds_ht_insert_or_inc_ref() asks for a cell, and ds_control never calls it. */
-static struct kcds_lf_list_node *lsv_ht_node_alloc(u64 key, void *ctx)
+static struct kcds_ht_cell *lsv_ht_node_alloc(u64 key, void *ctx)
 {
 	return NULL;
 }
@@ -125,9 +125,9 @@ static struct kcds_lf_list_node *lsv_ht_node_alloc(u64 key, void *ctx)
  * rcu_read_lock() (see lsv_dedup_lookup()), so it must not sleep. A copy it
  * cannot make is retried by a later recovery pass.
  */
-static struct kcds_lf_list_node *lsv_ht_node_copy(struct kcds_lf_list_node *src, void *ctx)
+static struct kcds_ht_cell *lsv_ht_node_copy(struct kcds_ht_cell *src, void *ctx)
 {
-	struct kcds_lf_list_node *copy;
+	struct kcds_ht_cell *copy;
 
 	copy = kmem_cache_zalloc(ctx, GFP_NOWAIT | __GFP_NOWARN);
 	if (!copy)
@@ -139,12 +139,12 @@ static struct kcds_lf_list_node *lsv_ht_node_copy(struct kcds_lf_list_node *src,
 	return copy;
 }
 
-static void lsv_ht_node_dealloc(struct kcds_lf_list_node *node, void *ctx)
+static void lsv_ht_node_dealloc(struct kcds_ht_cell *node, void *ctx)
 {
 	kmem_cache_free(ctx, node);
 }
 
-static const struct kcds_lf_list_ops lsv_ht_ds_ops = {
+static const struct kcds_ht_cell_ops lsv_ht_ds_ops = {
 	.node_alloc = lsv_ht_node_alloc,
 	.node_copy = lsv_ht_node_copy,
 	.node_dealloc = lsv_ht_node_dealloc,
@@ -156,7 +156,7 @@ static int lsv_hashtable_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng
 
 	/* one cell per entry: no alignment padding on top of its 48 bytes */
 	if (!cache_mng->ht_cache)
-		cache_mng->ht_cache = kmem_cache_create("lsv_hashtable_cache", sizeof(struct kcds_lf_list_node), 0, 0,
+		cache_mng->ht_cache = kmem_cache_create("lsv_hashtable_cache", sizeof(struct kcds_ht_cell), 0, 0,
 							NULL);
 	if (!cache_mng->ht_cache)
 		return -ENOMEM;
@@ -175,15 +175,15 @@ static int lsv_hashtable_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng
 #ifdef SY_MODE
 static int lsv_hashtable_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng, u64 max_entries)
 {
-	struct hashtable *hash_table = NULL;
+	struct kcds_hashtable *hash_table = NULL;
 
 	if (!cache_mng->ht_cache)
-		cache_mng->ht_cache = kmem_cache_create("lsv_hashtable_cache", sizeof(struct hash_el), 0, SLAB_HWCACHE_ALIGN, NULL);
+		cache_mng->ht_cache = kmem_cache_create("lsv_hashtable_cache", sizeof(struct kcds_hash_el), 0, SLAB_HWCACHE_ALIGN, NULL);
 
 	if (!cache_mng->ht_cache)
 		return -ENOMEM;
 
-	hash_table = hashtable_init(cache_mng->ht_cache);
+	hash_table = kcds_hashtable_init(cache_mng->ht_cache);
 	if (!hash_table)
 		return -ENOMEM;
 
@@ -197,9 +197,9 @@ static int lsv_hashtable_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng
 
 static int lsv_rbtree_init(struct lsv_ds *ds)
 {
-	struct rbtree *rbtree_map;
+	struct kcds_rbtree *rbtree_map;
 
-	rbtree_map = rbtree_init();
+	rbtree_map = kcds_rbtree_init();
 	if (!rbtree_map)
 		return -ENOMEM;
 
@@ -245,7 +245,7 @@ static void lsv_btree_free(struct lsv_ds *ds)
 
 static void lsv_skiplist_free(struct lsv_ds *ds, struct lsv_lmap_cache *map_cache)
 {
-	skiplist_free(ds->structure.map_list, map_cache->entry_cache_mng->sl_cache, map_cache->cell_cachep);
+	kcds_skiplist_free(ds->structure.map_list, map_cache->entry_cache_mng->sl_cache, map_cache->cell_cachep);
 	ds->structure.map_list = NULL;
 }
 
@@ -259,7 +259,7 @@ static void lsv_skiplist_free(struct lsv_ds *ds, struct lsv_lmap_cache *map_cach
  */
 static void lsv_hashtable_free_values(struct kcds_ht *ht, struct kmem_cache *value_cachep)
 {
-	struct kcds_lf_list_node *node;
+	struct kcds_ht_cell *node;
 	u64 i;
 
 	for (i = 0; i < ht->bucket_cnt; i++) {
@@ -280,14 +280,14 @@ static void lsv_hashtable_free(struct lsv_ds *ds, struct lsv_lmap_cache *map_cac
 #ifdef SY_MODE
 static void lsv_hashtable_free(struct lsv_ds *ds, struct lsv_lmap_cache *map_cache)
 {
-	hashtable_free(ds->structure.map_hash, map_cache->entry_cache_mng->ht_cache, map_cache->cell_cachep);
+	kcds_hashtable_free(ds->structure.map_hash, map_cache->entry_cache_mng->ht_cache, map_cache->cell_cachep);
 	ds->structure.map_hash = NULL;
 }
 #endif
 
 static void lsv_rbtree_free(struct lsv_ds *ds)
 {
-	rbtree_free(ds->structure.map_rbtree);
+	kcds_rbtree_free(ds->structure.map_rbtree);
 	ds->structure.map_rbtree = NULL;
 }
 
@@ -322,9 +322,9 @@ static void *lsv_btree_lookup(struct lsv_ds *ds, sector_t key)
 
 static void *lsv_skiplist_lookup(struct lsv_ds *ds, sector_t key)
 {
-	struct skiplist_node *sl_node = NULL;
+	struct kcds_skiplist_node *sl_node = NULL;
 
-	sl_node = skiplist_find_node(ds->structure.map_list, key);
+	sl_node = kcds_skiplist_find_node(ds->structure.map_list, key);
 	if (!sl_node || !sl_node->value)
 		return NULL;
 
@@ -341,9 +341,9 @@ static void *lsv_ht_lookup(struct lsv_ds *ds, sector_t key)
 #ifdef SY_MODE
 static void *lsv_ht_lookup(struct lsv_ds *ds, sector_t key)
 {
-	struct hash_el *hm_node = NULL;
+	struct kcds_hash_el *hm_node = NULL;
 
-	hm_node = hashtable_find_node(ds->structure.map_hash, key);
+	hm_node = kcds_hashtable_find_node(ds->structure.map_hash, key);
 	if (!hm_node || !hm_node->value)
 		return NULL;
 
@@ -353,9 +353,9 @@ static void *lsv_ht_lookup(struct lsv_ds *ds, sector_t key)
 
 static void *lsv_rbtree_lookup(struct lsv_ds *ds, sector_t key)
 {
-	struct rbtree_node *rb_node = NULL;
+	struct kcds_rbtree_node *rb_node = NULL;
 
-	rb_node = rbtree_find_node(ds->structure.map_rbtree, key);
+	rb_node = kcds_rbtree_find_node(ds->structure.map_rbtree, key);
 	if (!rb_node || !rb_node->value)
 		return NULL;
 
@@ -392,7 +392,7 @@ void lsv_ds_remove(struct lsv_ds *ds, sector_t key, struct kmem_cache *lsv_value
 		btree_remove(ds->structure.map_btree->head, &btree_geo64, (unsigned long *)kp);
 		break;
 	case SKIPLIST_TYPE:
-		skiplist_remove(ds->structure.map_list, key, lsv_value_cache);
+		kcds_skiplist_remove(ds->structure.map_list, key, lsv_value_cache);
 		break;
 	case HASHTABLE_TYPE:
 #ifdef LF_MODE
@@ -404,11 +404,11 @@ void lsv_ds_remove(struct lsv_ds *ds, sector_t key, struct kmem_cache *lsv_value
 		kcds_ht_remove(ds->structure.map_lsv_ht, key);
 #endif
 #ifdef SY_MODE
-		hashtable_remove(ds->structure.map_hash, key, lsv_value_cache);
+		kcds_hashtable_remove(ds->structure.map_hash, key, lsv_value_cache);
 #endif
 		break;
 	case RBTREE_TYPE:
-		rbtree_remove(ds->structure.map_rbtree, key);
+		kcds_rbtree_remove(ds->structure.map_rbtree, key);
 		break;
 	}
 }
@@ -422,7 +422,7 @@ static s32 lsv_btree_insert(struct lsv_ds *ds, sector_t key, void *value)
 
 static s32 lsv_skiplist_insert(struct lsv_ds *ds, sector_t key, void *value, struct lsv_lmap_cache *map_cache)
 {
-	skiplist_insert(ds->structure.map_list, key, value, map_cache->entry_cache_mng->sl_cache, map_cache->cell_cachep);
+	kcds_skiplist_insert(ds->structure.map_list, key, value, map_cache->entry_cache_mng->sl_cache, map_cache->cell_cachep);
 
 	return 0;
 }
@@ -436,8 +436,8 @@ static s32 lsv_skiplist_insert(struct lsv_ds *ds, sector_t key, void *value, str
 static s32 lsv_hashtable_insert(struct lsv_ds *ds, sector_t key, void *value, struct lsv_lmap_cache *map_cache)
 {
 	struct kmem_cache *cachep = map_cache->entry_cache_mng->ht_cache;
-	struct kcds_lf_list_node *node;
-	struct kcds_lf_list_node *cell;
+	struct kcds_ht_cell *node;
+	struct kcds_ht_cell *cell;
 
 	if (kcds_ht_key_is_reserved(key))
 		return -EINVAL;
@@ -467,7 +467,7 @@ static s32 lsv_hashtable_insert(struct lsv_ds *ds, sector_t key, void *value, st
 #ifdef SY_MODE
 static s32 lsv_hashtable_insert(struct lsv_ds *ds, sector_t key, void *value, struct lsv_lmap_cache *map_cache)
 {
-	hashtable_insert(ds->structure.map_hash, key, value, map_cache->entry_cache_mng->ht_cache, map_cache->cell_cachep);
+	kcds_hashtable_insert(ds->structure.map_hash, key, value, map_cache->entry_cache_mng->ht_cache, map_cache->cell_cachep);
 
 	return 0;
 }
@@ -475,7 +475,7 @@ static s32 lsv_hashtable_insert(struct lsv_ds *ds, sector_t key, void *value, st
 
 static s32 lsv_rbtree_insert(struct lsv_ds *ds, sector_t key, void *value)
 {
-	rbtree_add(ds->structure.map_rbtree, key, value);
+	kcds_rbtree_add(ds->structure.map_rbtree, key, value);
 
 	return 0;
 }
@@ -502,12 +502,12 @@ static sector_t lsv_btree_last(struct lsv_ds *ds, sector_t key)
 {
 	u64 *kp = &key;
 
-	return btree_last_no_rep(ds->structure.map_btree->head, &btree_geo64, (unsigned long *)kp);
+	return kcds_btree_last_no_rep(ds->structure.map_btree->head, &btree_geo64, (unsigned long *)kp);
 }
 
 static sector_t lsv_skiplist_last(struct lsv_ds *ds)
 {
-	return skiplist_last(ds->structure.map_list);
+	return kcds_skiplist_last(ds->structure.map_list);
 }
 
 #ifdef LF_MODE
@@ -521,7 +521,7 @@ static sector_t lsv_hashtable_last(struct lsv_ds *ds)
 #ifdef SY_MODE
 static sector_t lsv_hashtable_last(struct lsv_ds *ds)
 {
-	struct hash_el *hm_node = NULL;
+	struct kcds_hash_el *hm_node = NULL;
 
 	hm_node = ds->structure.map_hash->last_el;
 	if (!hm_node)
@@ -533,9 +533,9 @@ static sector_t lsv_hashtable_last(struct lsv_ds *ds)
 
 static sector_t lsv_rbtree_last(struct lsv_ds *ds)
 {
-	struct rbtree_node *rb_node = NULL;
+	struct kcds_rbtree_node *rb_node = NULL;
 
-	rb_node = rbtree_last(ds->structure.map_rbtree);
+	rb_node = kcds_rbtree_last(ds->structure.map_rbtree);
 	if (!rb_node)
 		return 0;
 
@@ -564,14 +564,14 @@ static void *lsv_btree_prev(struct lsv_ds *ds, sector_t key, sector_t *prev_key)
 {
 	u64 *kp = &key;
 
-	return btree_get_prev_no_rep(ds->structure.map_btree->head, &btree_geo64, (unsigned long *)kp, (unsigned long *)prev_key);
+	return kcds_btree_get_prev_no_rep(ds->structure.map_btree->head, &btree_geo64, (unsigned long *)kp, (unsigned long *)prev_key);
 }
 
 static void *lsv_skiplist_prev(struct lsv_ds *ds, sector_t key, sector_t *prev_key)
 {
-	struct skiplist_node *sl_node = NULL;
+	struct kcds_skiplist_node *sl_node = NULL;
 
-	sl_node = skiplist_prev(ds->structure.map_list, key, prev_key);
+	sl_node = kcds_skiplist_prev(ds->structure.map_list, key, prev_key);
 	if (!sl_node)
 		return NULL;
 
@@ -589,9 +589,9 @@ static void *lsv_hashtable_prev(struct lsv_ds *ds, sector_t key, sector_t *prev_
 #ifdef SY_MODE
 static void *lsv_hashtable_prev(struct lsv_ds *ds, sector_t key, sector_t *prev_key)
 {
-	struct hash_el *hm_node = NULL;
+	struct kcds_hash_el *hm_node = NULL;
 
-	hm_node = hashtable_prev(ds->structure.map_hash, key, prev_key);
+	hm_node = kcds_hashtable_prev(ds->structure.map_hash, key, prev_key);
 	if (!hm_node)
 		return NULL;
 
@@ -601,9 +601,9 @@ static void *lsv_hashtable_prev(struct lsv_ds *ds, sector_t key, sector_t *prev_
 
 static void *lsv_rbtree_prev(struct lsv_ds *ds, sector_t key, sector_t *prev_key)
 {
-	struct rbtree_node *rb_node = NULL;
+	struct kcds_rbtree_node *rb_node = NULL;
 
-	rb_node = rbtree_prev(ds->structure.map_rbtree, key, prev_key);
+	rb_node = kcds_rbtree_prev(ds->structure.map_rbtree, key, prev_key);
 	if (!rb_node)
 		return NULL;
 
@@ -635,7 +635,7 @@ static bool lsv_btree_empty(struct lsv_ds *ds)
 
 static bool lsv_skiplist_empty(struct lsv_ds *ds)
 {
-	return skiplist_is_empty(ds->structure.map_list);
+	return kcds_skiplist_is_empty(ds->structure.map_list);
 }
 
 static bool lsv_hashtable_empty(struct lsv_ds *ds)
@@ -644,7 +644,7 @@ static bool lsv_hashtable_empty(struct lsv_ds *ds)
 	return kcds_ht_is_empty(ds->structure.map_lsv_ht);
 #endif
 #ifdef SY_MODE
-	return hashtable_is_empty(ds->structure.map_hash);
+	return kcds_hashtable_is_empty(ds->structure.map_hash);
 #endif
 }
 

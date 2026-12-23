@@ -15,11 +15,11 @@ enum lsv_ds_type { BTREE_TYPE, SKIPLIST_TYPE, HASHTABLE_TYPE, RBTREE_TYPE };
 struct lsv_ds {
 	enum lsv_ds_type type;
 	union {
-		struct btree *map_btree;
-		struct skiplist *map_list;
-		struct hashtable *map_hash;
+		struct kcds_btree *map_btree;
+		struct kcds_skiplist *map_list;
+		struct kcds_hashtable *map_hash;
 		struct kcds_ht *map_lsv_ht;
-		struct rbtree *map_rbtree;
+		struct kcds_rbtree *map_rbtree;
 	} structure;
 };
 
