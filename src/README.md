@@ -50,12 +50,12 @@ struct lsbdd_value_redir {
 | `bool id_empty_check(struct ds_type *ds)`                                                                                            | Returns true if the data structure is empty, otherwise false.                                                      |
 
 **Examples:**
-See [`lock-free/skiplist.c`](../src/lock-free/skiplist.c) or [`lock-free/hashtable.c`](../src/lock-free/hashtable.c) for reference implementations.
+See [`lockfree/skiplist.c`](utils/kcds/lockfree/skiplist.c) or [`blocking/hashtable.c`](utils/kcds/blocking/hashtable.c) in [kcds](https://github.com/qrutyy/kcds) for reference implementations.
 
 
 ## Atomics and Primitives
 
-### Marked Pointers (utils/lock-free/marked_pointers.h)
+### Marked Pointers (kcds, lockfree/marked_pointers.h)
 
 ```c
 /* SPDX-License-Identifier: GPL-2.0-only */
@@ -75,7 +75,7 @@ See [`lock-free/skiplist.c`](../src/lock-free/skiplist.c) or [`lock-free/hashtab
 #endif /* MARKED_POINTERS_H */
 ```
 
-### Atomic Operations (utils/lock-free/atomic_ops.h)
+### Atomic Operations (kcds, lockfree/atomic_ops.h)
 
 ```c
 /* SPDX-License-Identifier: GPL-2.0-only */

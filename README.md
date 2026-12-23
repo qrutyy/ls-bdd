@@ -18,8 +18,9 @@ For related works, see [docs](https://github.com/qrutyy/ls-bdd/blob/main/docs):
 
 ### Getting the sources
 
-The free cells of the linear layout are tracked by [lfbitmap](https://github.com/qrutyy/lfbitmap),
-a lock-free bitmap kept as a git submodule, so clone with it:
+The data structures and their memory reclamation live in [kcds](https://github.com/qrutyy/kcds),
+and the free cells of the linear layout are tracked by [lfbitmap](https://github.com/qrutyy/lfbitmap),
+a lock-free bitmap. Both are git submodules, so clone with them:
 
 ```bash
 git clone --recurse-submodules https://github.com/qrutyy/ls-bdd

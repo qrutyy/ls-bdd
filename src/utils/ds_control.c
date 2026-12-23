@@ -9,7 +9,7 @@
 
 #ifdef LF_MODE
 /* the header of the hash table Kbuild picked: ht=... */
-#include LSV_HT_IMPL_H
+#include KCDS_HT_IMPL_H
 #endif
 #ifdef SY_MODE
 #include "hashtable.h"
@@ -108,14 +108,14 @@ static int lsv_skiplist_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng)
 
 #ifdef LF_MODE
 /*
- * The DtA table links cells of its own, struct lsv_lf_list_node, from
+ * The DtA table links cells of its own, struct kcds_lf_list_node, from
  * |ht_cache|. A cell carries a value and owns none of it: node_dealloc() gives
  * back the cell alone. Values are not refcounted here, so none of the value
  * ops is set.
  */
 
-/* Only lsv_ht_insert_or_inc_ref() asks for a cell, and ds_control never calls it. */
-static struct lsv_lf_list_node *lsv_ht_node_alloc(u64 key, void *ctx)
+/* Only kcds_ht_insert_or_inc_ref() asks for a cell, and ds_control never calls it. */
+static struct kcds_lf_list_node *lsv_ht_node_alloc(u64 key, void *ctx)
 {
 	return NULL;
 }
@@ -125,9 +125,9 @@ static struct lsv_lf_list_node *lsv_ht_node_alloc(u64 key, void *ctx)
  * rcu_read_lock() (see lsv_dedup_lookup()), so it must not sleep. A copy it
  * cannot make is retried by a later recovery pass.
  */
-static struct lsv_lf_list_node *lsv_ht_node_copy(struct lsv_lf_list_node *src, void *ctx)
+static struct kcds_lf_list_node *lsv_ht_node_copy(struct kcds_lf_list_node *src, void *ctx)
 {
-	struct lsv_lf_list_node *copy;
+	struct kcds_lf_list_node *copy;
 
 	copy = kmem_cache_zalloc(ctx, GFP_NOWAIT | __GFP_NOWARN);
 	if (!copy)
@@ -139,12 +139,12 @@ static struct lsv_lf_list_node *lsv_ht_node_copy(struct lsv_lf_list_node *src, v
 	return copy;
 }
 
-static void lsv_ht_node_dealloc(struct lsv_lf_list_node *node, void *ctx)
+static void lsv_ht_node_dealloc(struct kcds_lf_list_node *node, void *ctx)
 {
 	kmem_cache_free(ctx, node);
 }
 
-static const struct lsv_lf_list_ops lsv_ht_ds_ops = {
+static const struct kcds_lf_list_ops lsv_ht_ds_ops = {
 	.node_alloc = lsv_ht_node_alloc,
 	.node_copy = lsv_ht_node_copy,
 	.node_dealloc = lsv_ht_node_dealloc,
@@ -152,16 +152,16 @@ static const struct lsv_lf_list_ops lsv_ht_ds_ops = {
 
 static int lsv_hashtable_init(struct lsv_ds *ds, struct lsv_cache_mng *cache_mng, u64 max_entries)
 {
-	struct lsv_ht *ht;
+	struct kcds_ht *ht;
 
 	/* one cell per entry: no alignment padding on top of its 48 bytes */
 	if (!cache_mng->ht_cache)
-		cache_mng->ht_cache = kmem_cache_create("lsv_hashtable_cache", sizeof(struct lsv_lf_list_node), 0, 0,
+		cache_mng->ht_cache = kmem_cache_create("lsv_hashtable_cache", sizeof(struct kcds_lf_list_node), 0, 0,
 							NULL);
 	if (!cache_mng->ht_cache)
 		return -ENOMEM;
 
-	ht = lsv_ht_alloc_and_init(max_entries, cache_mng->ht_cache, &lsv_ht_ds_ops);
+	ht = kcds_ht_alloc_and_init(max_entries, cache_mng->ht_cache, &lsv_ht_ds_ops);
 	if (IS_ERR(ht))
 		return PTR_ERR(ht);
 
@@ -252,19 +252,19 @@ static void lsv_skiplist_free(struct lsv_ds *ds, struct lsv_lmap_cache *map_cach
 #ifdef LF_MODE
 /*
  * Values of the cells still linked go back to |value_cachep|, as the old
- * hashtable did; the cells themselves go back through lsv_ht_free(). No two
+ * hashtable did; the cells themselves go back through kcds_ht_free(). No two
  * linked cells share a value: a recovery copy is linked only in place of its
  * source. Values of entries removed earlier are not reachable from here any
  * more, see lsv_ds_remove().
  */
-static void lsv_hashtable_free_values(struct lsv_ht *ht, struct kmem_cache *value_cachep)
+static void lsv_hashtable_free_values(struct kcds_ht *ht, struct kmem_cache *value_cachep)
 {
-	struct lsv_lf_list_node *node;
+	struct kcds_lf_list_node *node;
 	u64 i;
 
 	for (i = 0; i < ht->bucket_cnt; i++) {
-		for (node = lsv_ht_cell_next(&ht->buckets[i].head); node != &ht->tail;
-		     node = lsv_ht_cell_next(node))
+		for (node = kcds_ht_cell_next(&ht->buckets[i].head); node != &ht->tail;
+		     node = kcds_ht_cell_next(node))
 			kmem_cache_free(value_cachep, node->value);
 	}
 }
@@ -272,7 +272,7 @@ static void lsv_hashtable_free_values(struct lsv_ht *ht, struct kmem_cache *valu
 static void lsv_hashtable_free(struct lsv_ds *ds, struct lsv_lmap_cache *map_cache)
 {
 	lsv_hashtable_free_values(ds->structure.map_lsv_ht, map_cache->cell_cachep);
-	lsv_ht_free(ds->structure.map_lsv_ht);
+	kcds_ht_free(ds->structure.map_lsv_ht);
 	ds->structure.map_lsv_ht = NULL;
 }
 #endif
@@ -334,7 +334,7 @@ static void *lsv_skiplist_lookup(struct lsv_ds *ds, sector_t key)
 #ifdef LF_MODE
 static void *lsv_ht_lookup(struct lsv_ds *ds, sector_t key)
 {
-	return lsv_ht_find_value(ds->structure.map_lsv_ht, key);
+	return kcds_ht_find_value(ds->structure.map_lsv_ht, key);
 }
 #endif
 
@@ -401,7 +401,7 @@ void lsv_ds_remove(struct lsv_ds *ds, sector_t key, struct kmem_cache *lsv_value
 		 * until the table was freed: a concurrent lookup may still hand
 		 * it out. TODO: free it once the table counts value references.
 		 */
-		lsv_ht_remove(ds->structure.map_lsv_ht, key);
+		kcds_ht_remove(ds->structure.map_lsv_ht, key);
 #endif
 #ifdef SY_MODE
 		hashtable_remove(ds->structure.map_hash, key, lsv_value_cache);
@@ -436,10 +436,10 @@ static s32 lsv_skiplist_insert(struct lsv_ds *ds, sector_t key, void *value, str
 static s32 lsv_hashtable_insert(struct lsv_ds *ds, sector_t key, void *value, struct lsv_lmap_cache *map_cache)
 {
 	struct kmem_cache *cachep = map_cache->entry_cache_mng->ht_cache;
-	struct lsv_lf_list_node *node;
-	struct lsv_lf_list_node *cell;
+	struct kcds_lf_list_node *node;
+	struct kcds_lf_list_node *cell;
 
-	if (lsv_ht_key_is_reserved(key))
+	if (kcds_ht_key_is_reserved(key))
 		return -EINVAL;
 
 	node = kmem_cache_zalloc(cachep, GFP_NOIO);
@@ -449,7 +449,7 @@ static s32 lsv_hashtable_insert(struct lsv_ds *ds, sector_t key, void *value, st
 	node->key = key;
 	node->value = value;
 
-	cell = lsv_ht_insert_node(ds->structure.map_lsv_ht, key, node);
+	cell = kcds_ht_insert_node(ds->structure.map_lsv_ht, key, node);
 	if (cell == node)
 		return 0;
 
@@ -641,7 +641,7 @@ static bool lsv_skiplist_empty(struct lsv_ds *ds)
 static bool lsv_hashtable_empty(struct lsv_ds *ds)
 {
 #ifdef LF_MODE
-	return lsv_ht_is_empty(ds->structure.map_lsv_ht);
+	return kcds_ht_is_empty(ds->structure.map_lsv_ht);
 #endif
 #ifdef SY_MODE
 	return hashtable_is_empty(ds->structure.map_hash);

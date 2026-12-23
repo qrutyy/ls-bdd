@@ -18,7 +18,7 @@ struct lsv_ds {
 		struct btree *map_btree;
 		struct skiplist *map_list;
 		struct hashtable *map_hash;
-		struct lsv_ht *map_lsv_ht;
+		struct kcds_ht *map_lsv_ht;
 		struct rbtree *map_rbtree;
 	} structure;
 };
