@@ -50,12 +50,12 @@ struct lsbdd_value_redir {
 | `bool id_empty_check(struct ds_type *ds)`                                                                                            | Returns true if the data structure is empty, otherwise false.                                                      |
 
 **Examples:**
-See [`lock-free/skiplist.c`](../src/lock-free/skiplist.c) or [`lock-free/hashtable.c`](../src/lock-free/hashtable.c) for reference implementations.
+See [`lockfree/skiplist.c`](utils/kcds/lockfree/skiplist.c) or [`blocking/hashtable.c`](utils/kcds/blocking/hashtable.c) in [kcds](https://github.com/qrutyy/kcds) for reference implementations.
 
 
 ## Atomics and Primitives
 
-### Marked Pointers (utils/lock-free/marked_pointers.h)
+### Marked Pointers (kcds, lockfree/marked_pointers.h)
 
 ```c
 /* SPDX-License-Identifier: GPL-2.0-only */
@@ -64,18 +64,18 @@ See [`lock-free/skiplist.c`](../src/lock-free/skiplist.c) or [`lock-free/hashtab
 #define MARKED_POINTERS_H
 
 /* Tag manipulation */
-#define TAG_VALUE(v, tag) ((v) | (tag))
-#define IS_TAGGED(v, tag) ((v) & (tag))
-#define STRIP_TAG(v, tag) (((size_t)(v)) & ~(tag))
+#define KCDS_TAG_VALUE(v, tag) ((v) | (tag))
+#define KCDS_IS_TAGGED(v, tag) ((v) & (tag))
+#define KCDS_STRIP_TAG(v, tag) (((size_t)(v)) & ~(tag))
 
 /* Mark/unmark helpers */
-#define MARK_NODE(x) TAG_VALUE((size_t)(x), 0x1)
-#define HAS_MARK(x) (IS_TAGGED((size_t)(x), 0x1) == 0x1)
+#define KCDS_MARK_NODE(x) KCDS_TAG_VALUE((size_t)(x), 0x1)
+#define KCDS_HAS_MARK(x) (KCDS_IS_TAGGED((size_t)(x), 0x1) == 0x1)
 
 #endif /* MARKED_POINTERS_H */
 ```
 
-### Atomic Operations (utils/lock-free/atomic_ops.h)
+### Atomic Operations (kcds, lockfree/atomic_ops.h)
 
 ```c
 /* SPDX-License-Identifier: GPL-2.0-only */
@@ -87,20 +87,20 @@ See [`lock-free/skiplist.c`](../src/lock-free/skiplist.c) or [`lock-free/hashtab
  * Can be defined using GCC built-ins like __sync_val_compare_and_swap.
  * Both variants guarantee atomicity; 'atomic-gcc.h' provides macros for compatibility.
  */
-#define SYNC_LCAS(ptr, old, new) cmpxchg64(ptr, old, (__typeof__(*ptr))(new))
-#define SYNC_LSWAP(ptr, val) xchg(ptr, val)
+#define KCDS_SYNC_LCAS(ptr, old, new) cmpxchg64(ptr, old, (__typeof__(*ptr))(new))
+#define KCDS_SYNC_LSWAP(ptr, val) xchg(ptr, val)
 
 /*
  * atomic_* versions of cmpxchg and related operations provide
  * cross-architecture portability, memory ordering guarantees,
  * and type safety.
  */
-#define ATOMIC_LREAD(ptr) atomic64_read(ptr)
-#define ATOMIC_INC(ptr) atomic64_inc(ptr)
-#define ATOMIC_FAI(ptr) atomic64_fetch_add(1, ptr)
-#define ATOMIC_FAD(ptr) atomic64_fetch_sub(1, ptr)
-#define ATOMIC_LCAS(ptr, old, new) atomic64_cmpxchg(ptr, old, new)
-#define ATOMIC_LSWAP(ptr, val) atomic64_xchg(ptr, val)
+#define KCDS_ATOMIC_LREAD(ptr) atomic64_read(ptr)
+#define KCDS_ATOMIC_INC(ptr) atomic64_inc(ptr)
+#define KCDS_ATOMIC_FAI(ptr) atomic64_fetch_add(1, ptr)
+#define KCDS_ATOMIC_FAD(ptr) atomic64_fetch_sub(1, ptr)
+#define KCDS_ATOMIC_LCAS(ptr, old, new) atomic64_cmpxchg(ptr, old, new)
+#define KCDS_ATOMIC_LSWAP(ptr, val) atomic64_xchg(ptr, val)
 
 #endif /* ATOMIC_OPS_H */
 ```

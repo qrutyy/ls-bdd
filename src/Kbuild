@@ -4,10 +4,9 @@
 #
 #   type=lf|sy        data structures: lock-free (lf) or lock based (sy)
 #   ht=dta|ebr|ebr+|debra   lock-free hash table (only for type=lf, default dta)
-#       dta   DtA: reclamation with recovery of stalled participants
-#       ebr   EBR, limbo lists of every participant its own
-#       ebr+  EBR, three limbo lists shared by the whole table
-#       debra DEBRA, incremental scans and per-worker limbo lists
+#
+# The data structures, their reclamation schemes and KUnit suites come from
+# kcds (utils/kcds); see utils/kcds/kcds.mk for what the knobs mean.
 
 obj-m := lsv.o
 
@@ -20,81 +19,25 @@ ccflags-y += -Wall -Wextra -Wformat
 ccflags-y += -Wno-missing-field-initializers -Wno-unused-parameter
 ccflags-y += -Werror=format-security -Werror=implicit-function-declaration
 
+
 # ---------------------------------------------------------------------------
-# Hash table implementation (ht=)
-#
-#   ht-dir    where the implementation and its tests live
-#   ht-hdr    the header the rest of the driver includes it through
-#   ht-impl   objects of the implementation
-#   ht-tests  objects of the KUnit cases of its own mechanism
+# Data structures (type=, ht=): kcds, a git submodule
 # ---------------------------------------------------------------------------
 
 ht ?= dta
-ht-dir := utils/lock-free/ht_$(ht)
-
-ifeq ($(ht), dta)
-ht-hdr := $(ht-dir)/ht_dta.h
-ht-impl := $(addprefix $(ht-dir)/, dta.o ht_dta.o)
-ht-tests := $(ht-dir)/tests/suites/kunit_lsv_dta_reg.o
-
-else ifeq ($(ht), ebr)
-ht-hdr := $(ht-dir)/ht_ebr.h
-ht-impl := $(addprefix $(ht-dir)/, ebr.o ht_ebr.o ebr_local.o)
-ht-tests := $(ht-dir)/tests/suites/kunit_lsv_ebr_reg.o
-
-else ifeq ($(ht), ebr+)
-# The table and the epochs are the ones of ebr, only the limbo lists differ.
-ebr-dir := utils/lock-free/ht_ebr
-ht-hdr := $(ebr-dir)/ht_ebr.h
-ht-impl := $(addprefix $(ebr-dir)/, ebr.o ht_ebr.o) $(ht-dir)/ebr_global.o
-ht-tests := $(ebr-dir)/tests/suites/kunit_lsv_ebr_reg.o
-ccflags-y += -DLSV_HT_EBR_GLOBAL
-
-else ifeq ($(ht), debra)
-ht-hdr := $(ht-dir)/ht_debra.h
-ht-impl := $(addprefix $(ht-dir)/, debra.o ht_debra.o)
-ht-tests := $(ht-dir)/tests/suites/kunit_lsv_debra_reg.o
-
-else
-$(error Invalid ht specified. Use "make ht=dta", "make ht=ebr", "make ht=ebr+" or "make ht=debra")
-endif
-
-# The workers the hash table participants run on.
-lsv-wq := $(addprefix core/wq/, shard_wq.o pool_wq.o wq.o)
-
-# The suites every implementation runs, compiled against the one picked
-# through its tests/ht_impl_test.h, and the cases of its own mechanism.
-lsv-ht-tests := utils/lock-free/ht_tests/lsv_kunit_ht.o
-lsv-ht-tests += $(addprefix utils/lock-free/ht_tests/suites/, \
-		kunit_lsv_ht_reg.o kunit_lsv_ht_stress.o kunit_lsv_ht_perf.o)
-lsv-ht-tests += $(ht-dir)/tests/ht_impl_test.o $(ht-tests)
-
-# ---------------------------------------------------------------------------
-# Data structures (type=)
-#
-#   DIR  where the btree, skiplist and rbtree of the type live; it is also
-#        put on the include path for ds_control
-# ---------------------------------------------------------------------------
 
 ifeq ($(type), lf)
-DIR := utils/lock-free
 ccflags-y += -DLF_MODE
-ccflags-y += -DLSV_HT_IMPL_H='"$(ht-hdr)"' -I$(src)/$(ht-dir)/tests
-lsv-objs := $(DIR)/lf_list.o $(lsv-wq) $(ht-impl)
-
-# KUnit suites of the hash table, in lsv.ko whenever the kernel has KUnit.
-ifneq ($(CONFIG_KUNIT),)
-lsv-objs += $(lsv-ht-tests)
-endif
-
 else ifeq ($(type), sy)
-DIR := utils/sync
 ccflags-y += -DSY_MODE
-lsv-objs := $(DIR)/hashtable.o
-
 else
 $(error Invalid type specified. Use "make type=lf" or "make type=sy")
 endif
+
+KCDS_DIR := utils/kcds
+KCDS_MODE := $(type)
+KCDS_HT := $(ht)
+include $(src)/$(KCDS_DIR)/kcds.mk
 
 # ---------------------------------------------------------------------------
 # The rest of the driver
@@ -106,13 +49,12 @@ lsv-core += core/dedup/dedup.o core/dedup/digest.o
 lsv-core += core/trace/trace.o
 
 lsv-ds := utils/ds_control.o utils/xxh3.o
-lsv-ds += $(addprefix $(DIR)/, btree_utils.o skiplist.o rbtree.o)
 
 # The lock-free bitmap of the free cells, a git submodule.
 lsv-bitmap := utils/lfbitmap/lfbm.o
 
-lsv-objs += $(lsv-core) $(lsv-ds) $(lsv-bitmap)
+lsv-objs := $(kcds-objs) $(lsv-core) $(lsv-ds) $(lsv-bitmap)
 
-# Dynamical include path for the ds-control headers; core/trace is where
-# define_trace.h looks for lsv_trace.h (TRACE_INCLUDE_PATH is relative to it).
-ccflags-y += -I$(src) -I$(src)/$(DIR) -I$(src)/core/trace -I$(src)/utils/lfbitmap
+# core/trace is where define_trace.h looks for lsv_trace.h (TRACE_INCLUDE_PATH
+# is relative to it).
+ccflags-y += -I$(src) -I$(src)/core/trace -I$(src)/utils/lfbitmap

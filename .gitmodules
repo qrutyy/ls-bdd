@@ -1,3 +1,6 @@
 [submodule "src/utils/lfbitmap"]
 	path = src/utils/lfbitmap
 	url = https://github.com/qrutyy/lfbitmap
+[submodule "src/utils/kcds"]
+	path = src/utils/kcds
+	url = https://github.com/qrutyy/kcds
