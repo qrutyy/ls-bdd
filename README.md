@@ -18,7 +18,7 @@ For related works, see [docs](https://github.com/qrutyy/ls-bdd/blob/main/docs):
 
 ### Getting the sources
 
-The data structures and their memory reclamation live in [kcds](https://github.com/qrutyy/kcds),
+The data structures and their memory reclamation live in [kcds](https://github.com/qrutyy/kcds) (it brings the workqueues of [kwq](https://github.com/qrutyy/kwq) along),
 and the free cells of the linear layout are tracked by [lfbitmap](https://github.com/qrutyy/lfbitmap),
 a lock-free bitmap. Both are git submodules, so clone with them:
 
